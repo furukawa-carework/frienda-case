@@ -702,6 +702,7 @@ function importJ(f){if(!f)return;const r=new FileReader();r.onload=async()=>{try
   const im=o.img||{};(async()=>{for(const k of Object.keys(im))await imgPut(k,im[k]);render();toast('読み込みました')})()}catch(e){say('このファイルは読み込めません')}};r.readAsText(f)}
 DAN_NAME['自分で足した']='自分で足した';
 load();buildPicks();render();
+if(IN_CLAUDE){const d=document.createElement('div');d.id='moveNote';d.className='noprint';d.style.cssText='background:#c62828;color:#fff;padding:12px 16px;font-size:15px;line-height:1.6';d.innerHTML='<b>携帯はこちらのアドレスで使ってください</b><br>このリンク（claude.ai）では、サインインしていないと開き直すたびに登録が消えます。<br><a href="https://furukawa-carework.github.io/frienda-case/" style="color:#fff;font-weight:700;word-break:break-all">https://furukawa-carework.github.io/frienda-case/</a>';document.body.prepend(d)}
 try{if(!IN_CLAUDE&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
 const imgLoaded=imgLoadAll().then(()=>{if(Object.keys(IMG).length)render()});
 

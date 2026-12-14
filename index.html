@@ -452,6 +452,21 @@ function anchorOpts(a,ps){
    <label><input type="checkbox" ${S.anWt?'checked':''} onchange="S.anWt=this.checked;NEXT=null;SPARE=null;save();render()"> 同じわざタイプ（${esc(a.wt)}）のピックも入れない</label></div>
    <div class="muted">${out?`残り2体の候補から${out}枚を外しています（ケースの中の${rest.length}枚からえらびます）。`:'外しているピックはありません。'}${rest.length<2?'<br><span class="warn">残り2体の候補が2枚より少ないので、組み合わせを出せません。チェックを外すか、ケースにピックを足してください。</span>':''}</div>`;
 }
+// いつもの1体の候補：持っているピック全部から（まだ1枚も無いときは全部のピック）。★の設定は守る
+let ANC=null;
+function anchorCands(){
+  const own=ownedList(),base=own.length?own:PICKS;
+  const key=[nextKey(),own.length,Object.keys(S.own).join(),S.skipLow].join('|');
+  if(!ANC||ANC.key!==key)ANC={key,list:anchorRank(base.filter(p=>!S.skipLow||gradeN(p)>=4)),own:!!own.length};
+  return ANC;
+}
+function anchorList(open){
+  const C=anchorCands(),AT=C.list.slice(0,5),cur=BYID[S.anchor];
+  if(cur&&!AT.some(x=>x.p.id===cur.id)){const x=C.list.find(x=>x.p.id===cur.id);if(x)AT.push(x)}
+  return `<details class="noprint" ${open?'open':''} style="margin:6px 0"><summary style="cursor:pointer;font-weight:700">いつもの1体の候補（${C.own?'持っているピック':'全部のピック'}・どの相手にも強い順）</summary>
+  <div style="overflow:auto"><table><tr><th>ピック</th><th>どの相手にも<br>強い</th><th>ばつぐん<br>取れる</th><th>苦手な<br>相手</th><th></th></tr>${AT.map(x=>`<tr><td style="text-align:left;cursor:pointer" onclick="detail('${x.p.id}')"><b>${esc(x.p.name)}</b> <span class="stars">${'★'.repeat(gradeN(x.p))}</span> ${S.caseIds.includes(x.p.id)?'<span class="muted">ケースの中</span>':''}<br>わざ ${chip(x.p.wt)} ${gmHtml(x.p)}</td><td><b>${x.pc}</b></td><td>${x.hit}/${x.n}</td><td class="${x.weak>x.n/3?'warn':''}">${x.weak}</td><td>${S.anchor===x.p.id?'<b class="ok">いつもの1体</b>':`<button class="btn s p" onclick="setAnchor('${x.p.id}')">これにする</button>`}</td></tr>`).join('')}</table></div>
+  <div class="muted">「どの相手にも強い」は${C.own?'持っているピック':'全部のピック'}のいちばんを100にした目安です。「苦手な相手」＝こちらのわざが「いまひとつ」か、相手のわざが「ばつぐん」になる相手の数。${C.own?'':'<br><b>まだ「持っている」が入っていないので、全部のピックから出しています。</b>'}えらぶとケースに入れて固定します。ケースの外のピックをえらんだら「探し直す」を押してください。</div></details>`;
+}
 function setAnchor(id){S.anchor=S.anchor===id?'':id;if(S.anchor){if(!S.caseIds.includes(id)){const prev=S.caseIds.slice();S.caseIds.push(id);logCase(prev,'いつもの1体')}if(!S.caseLock.includes(id))S.caseLock.push(id)}NEXT=null;SPARE=null;save();render();toast(S.anchor?'いつもの1体を決めました':'いつもの1体を外しました')}
 function caseReport(ps){
   return caseOpps().map(o=>{const rs=ps.map(p=>vsScore(p,o));const hit=rs.filter(r=>r.am===2),safe=hit.filter(r=>r.dm!==2);return safe.length>=2?3:hit.length>=1?2:1});
@@ -470,10 +485,11 @@ function pCase(){
    <button class="btn p" onclick="findBestCase()" ${caseBusy?'disabled':''}>${caseBusy?'さがしています…':`ベストの${N}枚を探す`}</button></div>
    <div class="muted" style="margin-top:6px">「固定」にしたピックは、探し直しても必ず残ります。相手や重みを変えたら、もう一度「探す」を押してください。</div></div>`;
   const AN=BYID[S.anchor];
-  if(AN){const cf=ps.filter(p=>!lowOK(p)),kinds=[...new Set(AN.gim.map(g=>GIMN[g.k]||g.k))];
+  if(!AN)h+=`<div class="card"><b>いつもの1体</b> <span class="muted">（まだ決めていません）</span><div class="muted" style="margin-top:4px">1体を「いつもの1体」に決めると、同じギミックのピックをケースに入れないで探せます。プレイでは、いつもの1体＋相手を見て2体をえらびます。</div>${anchorList(false)}</div>`;
+  if(AN){const cf=ps.filter(p=>!lowOK(p)),kinds=[...new Set(AN.gim.map(g=>GIMN[g.k]||g.k))],over=ps.length>N;
     h+=`<div class="card"><b>いつもの1体：${esc(AN.name)}</b> <span class="muted">${esc(AN.id)}</span>　${S.caseIds.includes(AN.id)?'':'<span class="warn">（ケースに入っていません）</span>'}
      <div class="muted" style="margin-top:4px">${S.anGim!==false&&kinds.length?'同じギミック（'+kinds.join('・')+'）':''}${S.anGim!==false&&kinds.length&&S.anWt?'と':''}${S.anWt?'同じわざタイプ（'+esc(AN.wt)+'）':''}${(S.anGim!==false&&kinds.length)||S.anWt?'のピックはケースに入れません（固定したものは別）。':'いつもの1体にギミックがないので、外すピックはありません。'} 切りかえは「持っていく用」で。</div>
-     ${cf.length?`<div class="alert" style="margin-top:6px">いまのケースに、いつもの1体とぶつかるピックが${cf.length}枚あります：${cf.map(p=>esc(p.name)).join('、')}　<button class="btn s p" onclick="findBestCase()">ぶつかるピックを外して探し直す</button></div>`:''}</div>`}
+     ${cf.length?`<div class="alert" style="margin-top:6px">いまのケースに、いつもの1体とぶつかるピックが${cf.length}枚あります：${cf.map(p=>esc(p.name)+'（わざ'+esc(p.wt)+'）').join('、')}　<button class="btn s p" onclick="findBestCase()">ぶつかるピックを外して探し直す</button></div>`:over?`<div class="alert" style="margin-top:6px">いつもの1体を入れたので、ケースが${N}枚より多くなっています。<button class="btn s p" onclick="findBestCase()">${N}枚に探し直す</button></div>`:''}${anchorList(false)}</div>`}
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><b>いまのケース（${ps.length}/${N}）</b><span class="row">${ps.length?`<button class="btn s b" onclick="go('carry')">持っていく用を見る</button>`:''}<button class="btn s" onclick="F.own='have';go('zukan')">図鑑から足す</button><button class="btn s d" onclick="askOk('ケースを空にしますか？（固定も外れます）').then(ok=>{if(ok){const prev=S.caseIds.slice();S.caseIds=[];S.caseLock=[];logCase(prev,'空にした');NEXT=null;save();render()}})">空にする</button></span></div>`;
   if(ps.length>N)h+=`<div class="alert">⚠ ${N}枚より${ps.length-N}枚多く入っています。</div>`;
   const wtc={};ps.forEach(p=>wtc[p.wt]=(wtc[p.wt]||0)+1);
@@ -575,14 +591,14 @@ function pCarry(){
   const ps=S.caseIds.map(i=>BYID[i]).filter(Boolean);
   if(!ps.length){M().innerHTML=`<h2>持っていく用</h2><div class="note">ケースがまだ空です。先に「ケース」画面でケースを選んでください。</div>`;return}
   const opps=caseOpps(),d=new Date();
-  const AN=anchorPick(ps),AR=anchorRank(ps);
+  const AN=anchorPick(ps);
   const osOf=t=>{let os=opps.filter(o=>o.types.includes(t));if(!os.length)os=PICKS.filter(o=>o.types.includes(t));return os};
   const rows=TYPES.map(t=>{const os=osOf(t),W=os.map(oppW),sw=W.reduce((a,b)=>a+b,0)||1;
     const sc=p=>{let s=0,hh=0,wk=0;os.forEach((o,j)=>{const v=vsScore(p,o);s+=W[j]*v.pt;if(v.am===2)hh+=W[j];if(v.am===.5||v.dm===2)wk+=W[j]});return {p,s:s/sw,hit:hh/sw,weak:wk/sw}};
     if(AN){const pr=pairFor(AN,ps,os);return {t,a:sc(AN),r:pr?pr.picks.map(sc):[]}}
     return {t,r:ps.map(sc).sort((a,b)=>b.s-a.s).slice(0,3)}});
   const b3=AN?null:best3(),b2=AN?pairFor(AN,ps,opps):null;
-  const AT=AR.slice(0,5);
+
   const holeT=TYPES.filter(t=>!ps.some(p=>hitsType(p,t)));
   const mini=p=>`<div class="m" onclick="detail('${p.id}')">${IMG[p.id]?`<img src="${IMG[p.id]}" alt="">`:ball(p.types[0])}<div><div class="nm">${esc(p.name)} <span class="stars">${'★'.repeat(gradeN(p))}</span></div><div>${p.types.map(chip).join('')}</div><div class="muted">わざ ${chip(p.wt)} すばやさ${p.spL}</div><div>${gmHtml(p)}</div></div></div>`;
   M().innerHTML=`<div class="noprint row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">持っていく用</h2>${IN_CLAUDE?'':'<button class="btn p" onclick="print()">印刷する（PDFにも）</button>'}</div>
@@ -590,9 +606,7 @@ function pCarry(){
   <div class="card"><div style="font-size:18px;font-weight:800">ピックのケース（${ps.length}枚）</div><div class="muted">${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}・相手：${esc(oppLabel())}</div>
   <h3>いつもの1体（固定）</h3>
   ${AN?`<div class="mini">${mini(AN)}</div><div class="muted" style="margin-top:4px">相手を見る前に出す1体です。残りの2体を、相手を見てえらびます。 <button class="btn s noprint" onclick="setAnchor('${AN.id}')">固定を外す</button></div>${anchorOpts(AN,ps)}`:'<div class="note" style="margin:6px 0">3体ぜんぶを相手に合わせてえらぶのがむずかしいときは、<b>1体を「いつもの1体」に固定</b>して、残り2体だけを相手を見てえらぶと楽です。下の候補から「これにする」を押してください。</div>'}
-  <details class="noprint" ${AN?'':'open'} style="margin:6px 0"><summary style="cursor:pointer;font-weight:700">いつもの1体の候補（ケースの中・どの相手にも強い順）</summary>
-  <div style="overflow:auto"><table><tr><th>ピック</th><th>どの相手にも<br>強い</th><th>ばつぐん<br>取れる</th><th>苦手な<br>相手</th><th></th></tr>${AT.map(x=>`<tr><td style="text-align:left;cursor:pointer" onclick="detail('${x.p.id}')"><b>${esc(x.p.name)}</b> <span class="stars">${'★'.repeat(gradeN(x.p))}</span><br>わざ ${chip(x.p.wt)} ${gmHtml(x.p)}</td><td><b>${x.pc}</b></td><td>${x.hit}/${x.n}</td><td class="${x.weak>x.n/3?'warn':''}">${x.weak}</td><td>${S.anchor===x.p.id?'<b class="ok">いつもの1体</b>':`<button class="btn s p" onclick="setAnchor('${x.p.id}')">これにする</button>`}</td></tr>`).join('')}</table></div>
-  <div class="muted">「どの相手にも強い」はケースの中のいちばんを100にした目安です。「苦手な相手」＝こちらのわざが「いまひとつ」か、相手のわざが「ばつぐん」になる相手の数。ピックの画面からも「いつもの1体にする」でえらべます。</div></details>
+  ${anchorList(!AN)}
   ${b2?`<h3>迷ったら、いつもの1体＋この2匹</h3><div class="mini">${b2.picks.map(mini).join('')}</div><div class="muted" style="margin-top:4px">3匹で、相手${b2.n}匹のうち${b2.hit}匹（${Math.round(b2.hit/b2.n*100)}%）に「ばつぐん」</div>`:''}
   ${b3?`<h3>迷ったらこの3匹</h3><div class="mini">${b3.picks.map(mini).join('')}</div><div class="muted" style="margin-top:4px">相手${b3.n}匹のうち${b3.hit}匹（${Math.round(b3.hit/b3.n*100)}%）に「ばつぐん」</div>`:''}
   <h3>相手のポケタイプを見たら、${AN?'いつもの1体＋この2匹':'この3匹'}</h3>

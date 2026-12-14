@@ -179,7 +179,7 @@ const aishTxt=m=>m===2?'ばつぐん':m===.5?'いまひとつ':'ふつう';
 const KEY='frienda-deck-v2';
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:''},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);}
+  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);}
 let SAVE_NG=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVE_NG=false}catch(e){if(!SAVE_NG){SAVE_NG=true;setTimeout(()=>say('この携帯（ブラウザ）では保存できませんでした。設定の「控えをコピー」で控えを取っておいてください。'),0)}}}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -428,13 +428,26 @@ function anchorRank(ps){
 }
 function anchorPick(ps){return ps.find(p=>p.id===S.anchor)||null}
 // 相手 opps に対して、いつもの1体 a と組む2体をケースからえらぶ
+const GIMN={T:'テラスタル',Z:'Zわざ',M:'メガシンカ',G:'タッグわざ',D:'ダイマックス'};
+// 残り2体の候補：いつもの1体と同じギミック・同じわざタイプ（設定による）は外す
+function anchorRest(a,ps){
+  const ak=new Set(a.gim.map(g=>g.k));
+  return ps.filter(p=>p.id!==a.id&&!(S.anGim!==false&&p.gim.some(g=>ak.has(g.k)))&&!(S.anWt&&p.wt===a.wt));
+}
 function pairFor(a,ps,opps){
-  const rest=ps.filter(p=>p.id!==a.id);if(rest.length<2||!opps.length)return null;
+  const rest=anchorRest(a,ps);if(rest.length<2||!opps.length)return null;
   const all=[a,...rest],W=opps.map(oppW),{SC,SG}=mats(all,opps);let best=null;
   for(let i=1;i<all.length;i++)for(let j=i+1;j<all.length;j++){const v=caseObj([0,i,j],SC,SG,W);if(!best||v>best.v)best={v,i,j}}
   const t=[all[best.i],all[best.j]];
   const hit=opps.filter(o=>[a,...t].some(p=>vsScore(p,o).am===2)).length;
   return {picks:t,hit,n:opps.length};
+}
+function anchorOpts(a,ps){
+  const kinds=[...new Set(a.gim.map(g=>g.k))].map(k=>GIMN[k]||k);const rest=anchorRest(a,ps),out=ps.length-1-rest.length;
+  return `<div class="row noprint" style="margin-top:6px;gap:14px">
+   <label><input type="checkbox" ${S.anGim!==false?'checked':''} onchange="S.anGim=this.checked;save();render()"> 同じギミック${kinds.length?'（'+kinds.join('・')+'）':''}のピックは、残り2体に入れない</label>
+   <label><input type="checkbox" ${S.anWt?'checked':''} onchange="S.anWt=this.checked;save();render()"> 同じわざタイプ（${esc(a.wt)}）のピックも入れない</label></div>
+   <div class="muted">${out?`残り2体の候補から${out}枚を外しています（ケースの中の${rest.length}枚からえらびます）。`:'外しているピックはありません。'}${rest.length<2?'<br><span class="warn">残り2体の候補が2枚より少ないので、組み合わせを出せません。チェックを外すか、ケースにピックを足してください。</span>':''}</div>`;
 }
 function setAnchor(id){S.anchor=S.anchor===id?'':id;save();render();toast(S.anchor?'いつもの1体を決めました':'いつもの1体を外しました')}
 function caseReport(ps){
@@ -568,7 +581,7 @@ function pCarry(){
   <div class="note noprint">${IN_CLAUDE?'ゲームセンターに持っていく用のまとめです。携帯でこのリンクを開けば、プレイの前にすぐ見られます（印刷は、パソコンの☆作業用のファイルで開いたときにできます）。ピックを押すと、くわしい数字が出ます。':'ゲームセンターに持っていく用のまとめです。印刷するか、印刷の画面で「PDFに保存」を選んでスマホに送ると、プレイの前にすぐ見られます。ピックを押すと、くわしい数字が出ます。'}</div>
   <div class="card"><div style="font-size:18px;font-weight:800">ピックのケース（${ps.length}枚）</div><div class="muted">${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}・相手：${esc(oppLabel())}</div>
   <h3>いつもの1体（固定）</h3>
-  ${AN?`<div class="mini">${mini(AN)}</div><div class="muted" style="margin-top:4px">相手を見る前に出す1体です。残りの2体を、相手を見てえらびます。 <button class="btn s noprint" onclick="setAnchor('${AN.id}')">固定を外す</button></div>`:'<div class="note" style="margin:6px 0">3体ぜんぶを相手に合わせてえらぶのがむずかしいときは、<b>1体を「いつもの1体」に固定</b>して、残り2体だけを相手を見てえらぶと楽です。下の候補から「これにする」を押してください。</div>'}
+  ${AN?`<div class="mini">${mini(AN)}</div><div class="muted" style="margin-top:4px">相手を見る前に出す1体です。残りの2体を、相手を見てえらびます。 <button class="btn s noprint" onclick="setAnchor('${AN.id}')">固定を外す</button></div>${anchorOpts(AN,ps)}`:'<div class="note" style="margin:6px 0">3体ぜんぶを相手に合わせてえらぶのがむずかしいときは、<b>1体を「いつもの1体」に固定</b>して、残り2体だけを相手を見てえらぶと楽です。下の候補から「これにする」を押してください。</div>'}
   <details class="noprint" ${AN?'':'open'} style="margin:6px 0"><summary style="cursor:pointer;font-weight:700">いつもの1体の候補（ケースの中・どの相手にも強い順）</summary>
   <div style="overflow:auto"><table><tr><th>ピック</th><th>どの相手にも<br>強い</th><th>ばつぐん<br>取れる</th><th>苦手な<br>相手</th><th></th></tr>${AT.map(x=>`<tr><td style="text-align:left;cursor:pointer" onclick="detail('${x.p.id}')"><b>${esc(x.p.name)}</b> <span class="stars">${'★'.repeat(gradeN(x.p))}</span><br>わざ ${chip(x.p.wt)} ${gmHtml(x.p)}</td><td><b>${x.pc}</b></td><td>${x.hit}/${x.n}</td><td class="${x.weak>x.n/3?'warn':''}">${x.weak}</td><td>${S.anchor===x.p.id?'<b class="ok">いつもの1体</b>':`<button class="btn s p" onclick="setAnchor('${x.p.id}')">これにする</button>`}</td></tr>`).join('')}</table></div>
   <div class="muted">「どの相手にも強い」はケースの中のいちばんを100にした目安です。「苦手な相手」＝こちらのわざが「いまひとつ」か、相手のわざが「ばつぐん」になる相手の数。ピックの画面からも「いつもの1体にする」でえらべます。</div></details>

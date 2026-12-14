@@ -107,7 +107,16 @@ th{background:#fff3e6}
 #dlg{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:200;padding:16px}#dlg.on{display:flex}#dlg .bx{background:#fff;border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 8px 30px #0004}#dlg .t{white-space:pre-wrap;line-height:1.7;margin-bottom:14px;max-height:60vh;overflow:auto}
 @media(max-width:600px){header{position:static;padding:10px 12px}.logo{font-size:17px}nav{margin-left:0;width:100%}nav button{padding:8px 11px;font-size:13.5px}main{padding:10px}input,select,textarea{font-size:16px}}
 footer{text-align:center;color:var(--sub);font-size:12px;padding:20px;line-height:1.7}
+
+html.web{--bg:#eaf4f8;--line:#cfe0ea;--acc:#1769c4;--acc2:#0f9488}
+html.web header{background:linear-gradient(90deg,#1769c4,#12a594)}
+html.web .dlist .it:hover{background:#e3effa}
+html.web .dlist .it.on{background:#d6e8fb}
+html.web .slot{border-color:#a9c9e3;background:#f7fbfe}
+html.web .slot.sel{box-shadow:0 0 0 3px #0f948833}
+html.web input,html.web select,html.web textarea{border-color:#b9cfdf}
 </style>
+<script>if(/\.github\.io$/.test(location.hostname))document.documentElement.classList.add('web')</script>
 </head>
 <body>
 <header>

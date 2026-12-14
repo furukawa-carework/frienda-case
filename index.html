@@ -862,11 +862,11 @@ function lkRem(v){if(!v){const st=lkState();delete st.pw;try{localStorage.setIte
   const bad=m=>lkSet('鍵つきの画像を読み込めませんでした（'+m+'）。電波のよいところでページを開き直してください。');
   const getJ=async(u)=>{let last;for(let t=0;t<3;t++){try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),90000);let r;try{r=await fetch(u,{cache:t?'reload':'no-cache',signal:ac.signal})}finally{clearTimeout(tm)}if(!r.ok){last=new Error(String(r.status));if(r.status===404)break}else return await r.json()}catch(e){last=e}await new Promise(z=>setTimeout(z,1200*(t+1)))}throw last};
   try{
-    let j;try{j=await getJ('images-lock.json')}catch(e){if(String(e&&e.message)==='404')return;throw e}
+    let j;try{j=await getJ('images-lock.json?t='+Date.now())}catch(e){if(String(e&&e.message)==='404')return;throw e}
     if(!j||j.kind!=='frienda-lock'||typeof j.ct!=='string'){bad('1つ目の形');return}
     const np=Math.min(30,Number(j.parts)||1);j.done=np<2;
     let rp=null;
-    LKrest=()=>rp||(rp=(async()=>{for(let i=2;i<=np;i++){step=i+'つ目';lkSet('鍵つきの画像を読み込んでいます… '+(j.ct?i-1:i-2)+'/'+(j.ct?np:np-1)+'（はじめの1回だけ時間がかかります）');const p=await getJ('images-lock-'+i+'.json');if(!p||p.kind!=='frienda-lock-part'||p.date!==j.date||p.i!==i||typeof p.ct!=='string')throw new Error('形');j.ct+=p.ct}j.done=true;lkSet(`鍵つきの画像：${Number(j.n)||0}枚（${String(j.date||'')}に書き出し）`)})().catch(e=>{rp=null;bad(step+'：'+(e&&e.message||e));throw e}));
+    LKrest=()=>rp||(rp=(async()=>{for(let i=2;i<=np;i++){step=i+'つ目';lkSet('鍵つきの画像を読み込んでいます… '+(j.ct?i-1:i-2)+'/'+(j.ct?np:np-1)+'（はじめの1回だけ時間がかかります）');const p=await getJ('images-lock-'+i+'.json?d='+encodeURIComponent(String(j.date||'')));if(!p||p.kind!=='frienda-lock-part'||p.date!==j.date||p.i!==i||typeof p.ct!=='string')throw new Error('形');j.ct+=p.ct}j.done=true;lkSet(`鍵つきの画像：${Number(j.n)||0}枚（${String(j.date||'')}に書き出し）`)})().catch(e=>{rp=null;bad(step+'：'+(e&&e.message||e));throw e}));
     LK=j;lkSet(`鍵つきの画像：${Number(j.n)||0}枚（${String(j.date||'')}に書き出し）`);
     const st=lkState();
     await imgLoaded.catch(()=>{});

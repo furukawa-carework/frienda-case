@@ -158,7 +158,7 @@ function buildPicks(){
   S.caseIds=(S.caseIds||[]).filter(hi);S.caseLock=(S.caseLock||[]).filter(hi);S.cmp=(S.cmp||[]).filter(hi);if(S.anchor&&!hi(S.anchor))S.anchor='';
   setLatest();
 }
-const gradeN=p=>{const m=String(p.grade).match(/★(\d)/);if(m)return +m[1];return p.grade==='Pスーパートレジャー'?5:p.grade==='Pトレジャー'?4:3};
+const gradeN=p=>{const u=S&&S.pgrade&&S.pgrade[p.id];if(u)return +u;const m=String(p.grade).match(/★(\d)/);if(m)return +m[1];return p.grade==='Pスーパートレジャー'?5:p.grade==='Pトレジャー'?4:3};
 const atkOf=p=>p.kind==='物理'?p.atk:p.spa;
 
 // ---------- タイプとあいしょう
@@ -192,7 +192,7 @@ const aishTxt=m=>m===2?'ばつぐん':m===.5?'いまひとつ':'ふつう';
 const KEY='frienda-deck-v2';
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);S.skipLow=true;if(S.pmig!==1){migState(S);S.pmig=1;setTimeout(save,0)}}
+  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false,pgrade:{}},S||{});if(!S.pgrade)S.pgrade={};['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);S.skipLow=true;if(S.pmig!==1){migState(S);S.pmig=1;setTimeout(save,0)}}
 let SAVE_NG=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVE_NG=false}catch(e){if(!SAVE_NG){SAVE_NG=true;setTimeout(()=>say('この携帯（ブラウザ）では保存できませんでした。設定の「控えをコピー」で控えを取っておいてください。'),0)}}}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -208,7 +208,8 @@ const ownedList=()=>PICKS.filter(owned);
 
 // ---------- 部品
 const chip=t=>t?`<span class="tchip" style="background:${TCOL[t]||'#999'}">${esc(t)}</span>`:'';
-const stars=p=>{const n=gradeN(p);return `<span class="stars">${'★'.repeat(n)}</span>`+(String(p.grade).startsWith('P')?`<span class="muted"> ${esc(p.grade)}</span>`:'')};
+const stars=p=>{const n=gradeN(p);if(p.dan==='P'&&S.pgrade[p.id])return `<span class="stars">${'★'.repeat(n)}</span><span class="muted"> 手で入れた</span>`;if(p.grade==='P')return `<span class="muted">グレード不明</span>`;return `<span class="stars">${'★'.repeat(n)}</span>`+(String(p.grade).startsWith('P')?`<span class="muted"> ${esc(p.grade)}</span>`:'')};
+function setPGrade(id,v){if(v)S.pgrade[id]=v;else delete S.pgrade[id];NEXT=null;SPARE=null;ANC=null;TBC=null;save();detail(id);render()}
 const spdBar=l=>`<span class="spd" title="すばやさ${l}">${[1,2,3,4,5].map(i=>`<i class="${i<=l?'on':''}"></i>`).join('')}</span>`;
 const gmHtml=p=>p.gim.map(g=>`<span class="gm ${g.k}" title="${esc(g.v)}">${GM_NAME[g.k]}${g.k==='T'&&g.v?'('+esc(g.v)+')':''}</span>`).join('');
 const flagHtml=p=>p.flag?p.flag.split('|').map(f=>`<span class="muted" style="font-size:11px;border:1px solid #ddd;border-radius:4px;padding:0 4px;margin-right:2px">${esc({W:'ワンダー',L:'レガシー',XT:'XT',色:'色ちがい',パラ:'パラレル',レア:'レア'}[f]||f)}</span>`).join(''):'';
@@ -227,7 +228,7 @@ function pcHtml(p,click,big){const n=S.own[p.id]||0;const g=gradeN(p);const im=b
 const F={q:'',dan:'',grade:'',type:'',wt:'',gim:'',own:'',img:'',sort:'no',limit:120};
 function filterPicks(f){
   const q=f.q.trim();
-  let l=PICKS.filter(p=>qHit(p,q)&&(!f.dan||p.dan===f.dan)&&(!f.grade||gradeN(p)===+f.grade)&&(!f.type||p.types.includes(f.type))&&(!f.wt||p.wt===f.wt)&&(!f.gim||(f.gim==='なし'?!p.gim.length:p.gim.some(g=>g.k===f.gim)))&&(!f.own||(f.own==='have'?owned(p):f.own==='want'?S.want[p.id]:f.own==='case'?S.caseIds.includes(p.id):!owned(p)))&&(!f.img||(f.img==='y'?!!IMG[p.id]:!IMG[p.id])));
+  let l=PICKS.filter(p=>qHit(p,q)&&(!f.dan||p.dan===f.dan)&&(!f.grade||(f.grade==='u'?p.dan==='P'&&gradeN(p)<4:gradeN(p)===+f.grade))&&(!f.type||p.types.includes(f.type))&&(!f.wt||p.wt===f.wt)&&(!f.gim||(f.gim==='なし'?!p.gim.length:p.gim.some(g=>g.k===f.gim)))&&(!f.own||(f.own==='have'?owned(p):f.own==='want'?S.want[p.id]:f.own==='case'?S.caseIds.includes(p.id):!owned(p)))&&(!f.img||(f.img==='y'?!!IMG[p.id]:!IMG[p.id])));
   const di=d=>{const i=DAN_ORDER.indexOf(d);return i<0?99:i};
   const po=(a,b)=>a.dan==='P'&&b.dan==='P'?(PORD[a.id]??1e9)-(PORD[b.id]??1e9):a.id.localeCompare(b.id,'ja',{numeric:true});
   const so={no:(a,b)=>di(a.dan)-di(b.dan)||po(a,b),newer:(a,b)=>di(b.dan)-di(a.dan)||po(a,b),pe:(a,b)=>b.pe-a.pe,spd:(a,b)=>b.spL-a.spL||b.spV-a.spV,atk:(a,b)=>atkOf(b)-atkOf(a),hp:(a,b)=>b.hp-a.hp,name:(a,b)=>a.name.localeCompare(b.name,'ja')}[f.sort];
@@ -237,7 +238,7 @@ function filterBar(f,fn){
   const sel=(k,opts,all)=>`<select onchange="${fn}('${k}',this.value)"><option value="">${all}</option>${opts.map(([v,n])=>`<option value="${v}" ${f[k]===v?'selected':''}>${n}</option>`).join('')}</select>`;
   return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>${fn}('q',v,1))" oninput="qIn(event,v=>${fn}('q',v,1))" onchange="if(this.value!==F.q&&'${fn}'==='setF')qIn(event,v=>${fn}('q',v))" onkeydown="qIn(event,v=>${fn}('q',v,1))" enterkeyhint="search" style="width:150px">
    ${sel('dan',danList().map(d=>[d,danName(d)]),'弾 全部')}
-   ${sel('grade',[['5','★5'],['4','★4']],'グレード全部')}
+   ${sel('grade',[['5','★5'],['4','★4'],['u','グレード不明（プロモ）']],'グレード全部')}
    ${sel('type',TYPES.map(t=>[t,t]),'ポケタイプ全部')}
    ${sel('wt',TYPES.map(t=>[t,t]),'わざタイプ全部')}
    ${sel('gim',[['T','テラスタル'],['Z','Zわざ'],['M','メガシンカ'],['G','タッグわざ'],['D','ダイマックス'],['なし','ギミックなし']],'ギミック全部')}
@@ -318,6 +319,7 @@ function detail(id){
    ${judgeHtml(p)}
    <div class="row"><span class="cnt">持っている <button class="btn" onclick="setOwn('${id}',-1)">−</button><b>${n}</b><button class="btn" onclick="setOwn('${id}',1)">＋</button></span>
    <label style="margin-left:10px"><input type="checkbox" ${S.want[id]?'checked':''} onchange="setWant('${id}',this.checked)"> ほしい</label></div>
+   ${p.dan==='P'?(()=>{const u=S.pgrade[id]||'';const b=(v,t)=>`<button class="btn s ${String(u)===String(v)?'b':''}" onclick="setPGrade('${id}',${v?v:"''"})">${t}</button>`;return `<div class="card" style="margin-top:8px"><b>グレード（プロモ）</b> <span class="muted">${p.grade==='P'?'サイトには載っていません。手元のピックを見て選ぶと、ケースの候補に入ります。':'サイトでは'+esc(p.grade)+'（★'+(p.grade==='Pスーパートレジャー'?5:p.grade==='Pトレジャー'?4:3)+'相当）。ちがうときだけ選んでください。'}</span><div class="row" style="margin-top:6px">${b(5,'★5相当')}${b(4,'★4相当')}${b(0,u?'入れたのを消す':'分からない')}</div></div>`})():''}
    <div class="row" style="margin-top:12px">
    <button class="btn" onclick="cmpToggle('${id}')">${S.cmp.includes(id)?'くらべるから外す':'くらべるに入れる'}</button>
    <button class="btn" onclick="toggleCase('${id}')">${inCase?'ケースから外す':'ケースに入れる'}</button></div></div></div>`;
@@ -794,7 +796,7 @@ function addCustom(){
 }
 async function delCustom(id){if(!await askOk('このピックを消しますか？'))return;S.custom=S.custom.filter(c=>c.id!==id);delete S.own[id];save();buildPicks();render()}
 async function copyJ(){
-  const o={app:'frienda-case',own:S.own,want:S.want,custom:S.custom,oppWt:S.oppWt,caseN:S.caseN,caseIds:S.caseIds,caseLock:S.caseLock,latest:S.latest||''};
+  const o={app:'frienda-case',own:S.own,want:S.want,custom:S.custom,oppWt:S.oppWt,caseN:S.caseN,caseIds:S.caseIds,caseLock:S.caseLock,latest:S.latest||'',pgrade:S.pgrade||{}};
   const lg=document.getElementById('cpLog');if(lg&&lg.checked)o.caseLog=S.caseLog||[];
   const t=JSON.stringify(o),m=document.getElementById('cpMsg'),ta=document.getElementById('cpTxt');
   const note=t.length>9000?`（${t.length.toLocaleString()}文字。LINEは1回に約1万字までなので、長いときはメールで送ってください）`:`（${t.length.toLocaleString()}文字）`;
@@ -807,10 +809,10 @@ function pasteJ(){
   try{const o=JSON.parse(t);if(!o||!o.own)throw 0}catch(e){m.textContent='控えの文字ではないようです。途中で切れていないか確かめてください';return}
   importJ(new Blob([t],{type:'application/json'}));
 }
-function exportJ(){const o={own:S.own,want:S.want,custom:S.custom,oppWt:S.oppWt,caseN:S.caseN,caseIds:S.caseIds,caseLock:S.caseLock,caseLog:S.caseLog||[],latest:S.latest||''};const wi=document.getElementById('withImg');if(!wi||wi.checked)o.img=IMG;const d=new Date(),p2=n=>String(n).padStart(2,'0');saveFile(`フレンダ_ケース_控え_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}.json`,JSON.stringify(o,null,1)).then(ok=>toast(ok?'書き出しました':'書き出せませんでした'))}
+function exportJ(){const o={own:S.own,want:S.want,custom:S.custom,oppWt:S.oppWt,caseN:S.caseN,caseIds:S.caseIds,caseLock:S.caseLock,caseLog:S.caseLog||[],latest:S.latest||'',pgrade:S.pgrade||{}};const wi=document.getElementById('withImg');if(!wi||wi.checked)o.img=IMG;const d=new Date(),p2=n=>String(n).padStart(2,'0');saveFile(`フレンダ_ケース_控え_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}.json`,JSON.stringify(o,null,1)).then(ok=>toast(ok?'書き出しました':'書き出せませんでした'))}
 let DL=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(x=>{DL=x}).catch(()=>{})}catch(e){}
 async function saveFile(name,data){if(DL){try{await DL.save({filename:name,data});return true}catch(e){return false}}if(IN_CLAUDE)return false;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;a.click();return true}
-function importJ(f){if(!f)return;const r=new FileReader();r.onload=async()=>{try{const o=migState(JSON.parse(r.result));if(!o.own)throw 0;if(o.img){const im={};Object.keys(o.img).forEach(k=>im[migId(k)]=o.img[k]);o.img=im}if(!await askOk('今の中身を控えの中身に置き換えます。よいですか？'))return;Object.assign(S,{own:o.own,want:o.want||{},custom:o.custom||[],oppWt:o.oppWt||'treasure',caseN:o.caseN||22,caseIds:o.caseIds||[],caseLock:o.caseLock||[],caseLog:o.caseLog||S.caseLog||[],latest:o.latest||''});save();buildPicks();
+function importJ(f){if(!f)return;const r=new FileReader();r.onload=async()=>{try{const o=migState(JSON.parse(r.result));if(!o.own)throw 0;if(o.img){const im={};Object.keys(o.img).forEach(k=>im[migId(k)]=o.img[k]);o.img=im}if(!await askOk('今の中身を控えの中身に置き換えます。よいですか？'))return;Object.assign(S,{own:o.own,want:o.want||{},custom:o.custom||[],oppWt:o.oppWt||'treasure',caseN:o.caseN||22,caseIds:o.caseIds||[],caseLock:o.caseLock||[],caseLog:o.caseLog||S.caseLog||[],latest:o.latest||'',pgrade:o.pgrade||S.pgrade||{}});save();buildPicks();
   const im=o.img||{};(async()=>{for(const k of Object.keys(im))await imgPut(k,im[k]);render();toast('読み込みました')})()}catch(e){say('このファイルは読み込めません')}};r.readAsText(f)}
 DAN_NAME['自分で足した']='自分で足した';
 load();buildPicks();render();

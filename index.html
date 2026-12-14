@@ -192,7 +192,7 @@ const aishTxt=m=>m===2?'ばつぐん':m===.5?'いまひとつ':'ふつう';
 const KEY='frienda-deck-v2';
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false,pgrade:{}},S||{});if(!S.pgrade)S.pgrade={};['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);S.skipLow=true;if(S.pmig!==1){migState(S);S.pmig=1;setTimeout(save,0)}}
+  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false,pgrade:{},pUnk:true},S||{});if(S.pUnk===undefined)S.pUnk=true;if(!S.pgrade)S.pgrade={};['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);S.skipLow=true;if(S.pmig!==1){migState(S);S.pmig=1;setTimeout(save,0)}}
 let SAVE_NG=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVE_NG=false}catch(e){if(!SAVE_NG){SAVE_NG=true;setTimeout(()=>say('この携帯（ブラウザ）では保存できませんでした。設定の「控えをコピー」で控えを取っておいてください。'),0)}}}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -386,7 +386,9 @@ function caseObj(idx,SC,SG,W){let t=0;for(let j=0;j<W.length;j++){let a=0,b=0,c=
 // いつもの1体と同じギミック・同じわざタイプ（設定）のピックは、ケースに入れない
 const anConf=(a,p)=>!!a&&p.id!==a.id&&((S.anGim!==false&&p.gim.some(g=>a.gim.some(h=>h.k===g.k)))||(S.anWt&&p.wt===a.wt));
 const anOK=p=>!anConf(BYID[S.anchor],p);
-const lowOK=p=>S.caseLock.includes(p.id)||((!S.skipLow||gradeN(p)>=4)&&anOK(p));
+const pUnkOf=p=>p.dan==='P'&&!S.pgrade[p.id]&&gradeN(p)<4;
+const gOK=p=>gradeN(p)>=4||(S.pUnk&&pUnkOf(p));
+const lowOK=p=>S.caseLock.includes(p.id)||((!S.skipLow||gOK(p))&&anOK(p));
 function casePool(){return ((S.caseFrom==='all'||!ownedList().length)?PICKS:ownedList()).filter(lowOK)}
 function findBestCase(){
   if(caseBusy)return;caseBusy=true;render();
@@ -495,8 +497,8 @@ function anchorOpts(a,ps){
 let ANC=null;
 function anchorCands(){
   const own=ownedList(),base=own.length?own:PICKS;
-  const key=[nextKey(),own.length,Object.keys(S.own).join(),S.skipLow].join('|');
-  if(!ANC||ANC.key!==key)ANC={key,list:anchorRank(base.filter(p=>!S.skipLow||gradeN(p)>=4)),own:!!own.length};
+  const key=[nextKey(),own.length,Object.keys(S.own).join(),S.skipLow,S.pUnk,JSON.stringify(S.pgrade)].join('|');
+  if(!ANC||ANC.key!==key)ANC={key,list:anchorRank(base.filter(p=>!S.skipLow||gOK(p))),own:!!own.length};
   return ANC;
 }
 function anchorList(open){
@@ -518,6 +520,7 @@ function pCase(){
   <div class="card"><div class="row">
    <label>枚数 <input type="number" min="3" max="60" value="${N}" style="width:64px" onchange="S.caseN=Math.max(3,Math.min(60,+this.value||22));NEXT=null;save();render()"></label>
    <label>えらぶ元 <select onchange="S.caseFrom=this.value;save();render()"><option value="own" ${S.caseFrom!=='all'?'selected':''}>持っているピック（${nOwn}種類）</option><option value="all" ${S.caseFrom==='all'?'selected':''}>全部のピック（買う・交換の参考に）</option></select></label>
+   <label title="グレードが分からないプロモは、能力の数字だけで比べます"><input type="checkbox" ${S.pUnk?'checked':''} onchange="S.pUnk=this.checked;NEXT=null;SPARE=null;ANC=null;save();render()"> グレード不明のプロモも候補に入れる（${((S.caseFrom==='all'||!nOwn)?PICKS:ownedList()).filter(pUnkOf).length}枚）</label>
    <label>相手 <select onchange="S.caseOpp=this.value;NEXT=null;save();render()">${[['latest',`いまの弾（${danName(LATEST)}）`],['high','全部の弾の★4・★5'],['all','全部の弾の全部']].map(([v,n])=>`<option value="${v}" ${S.caseOpp===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <label>相手の重み <select onchange="S.oppWt=this.value;NEXT=null;save();render()">${Object.entries(OPPWT).map(([v,[n]])=>`<option value="${v}" ${S.oppWt===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <button class="btn p" onclick="findBestCase()" ${caseBusy?'disabled':''}>${caseBusy?'さがしています…':`ベストの${N}枚を探す`}</button></div>

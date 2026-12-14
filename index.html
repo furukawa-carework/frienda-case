@@ -344,7 +344,10 @@ const oppW=o=>{const g=gradeN(o),m=(OPPWT[S.oppWt]||OPPWT.treasure)[1];return m[
 function mats(ps,opps){const SC=[],SG=[];ps.forEach(p=>{const once=isOnce(p),a=[],g=[];opps.forEach(o=>{const r=vsScore(p,o);a.push(r.pb);g.push(once?r.pt:0)});SC.push(a);SG.push(g)});return {SC,SG}}
 // 相手1匹ごとに、上位3匹（1・0.6・0.3）。1回だけのギミックは先頭の1匹だけに使える
 function caseObj(idx,SC,SG,W){let t=0;for(let j=0;j<W.length;j++){let a=0,b=0,c=0,g=0;for(const i of idx){const v=SC[i][j];if(v>a){c=b;b=a;a=v}else if(v>b){c=b;b=v}else if(v>c)c=v;if(SG[i][j]>g)g=SG[i][j]}t+=W[j]*(Math.max(a,g)+.6*b+.3*c)}return t}
-const lowOK=p=>!S.skipLow||gradeN(p)>=4||S.caseLock.includes(p.id);
+// いつもの1体と同じギミック・同じわざタイプ（設定）のピックは、ケースに入れない
+const anConf=(a,p)=>!!a&&p.id!==a.id&&((S.anGim!==false&&p.gim.some(g=>a.gim.some(h=>h.k===g.k)))||(S.anWt&&p.wt===a.wt));
+const anOK=p=>!anConf(BYID[S.anchor],p);
+const lowOK=p=>S.caseLock.includes(p.id)||((!S.skipLow||gradeN(p)>=4)&&anOK(p));
 function casePool(){return ((S.caseFrom==='all'||!ownedList().length)?PICKS:ownedList()).filter(lowOK)}
 function findBestCase(){
   if(caseBusy)return;caseBusy=true;render();
@@ -445,11 +448,11 @@ function pairFor(a,ps,opps){
 function anchorOpts(a,ps){
   const kinds=[...new Set(a.gim.map(g=>g.k))].map(k=>GIMN[k]||k);const rest=anchorRest(a,ps),out=ps.length-1-rest.length;
   return `<div class="row noprint" style="margin-top:6px;gap:14px">
-   <label><input type="checkbox" ${S.anGim!==false?'checked':''} onchange="S.anGim=this.checked;save();render()"> 同じギミック${kinds.length?'（'+kinds.join('・')+'）':''}のピックは、残り2体に入れない</label>
-   <label><input type="checkbox" ${S.anWt?'checked':''} onchange="S.anWt=this.checked;save();render()"> 同じわざタイプ（${esc(a.wt)}）のピックも入れない</label></div>
+   <label><input type="checkbox" ${S.anGim!==false?'checked':''} onchange="S.anGim=this.checked;NEXT=null;SPARE=null;save();render()"> 同じギミック${kinds.length?'（'+kinds.join('・')+'）':''}のピックは、残り2体に入れない</label>
+   <label><input type="checkbox" ${S.anWt?'checked':''} onchange="S.anWt=this.checked;NEXT=null;SPARE=null;save();render()"> 同じわざタイプ（${esc(a.wt)}）のピックも入れない</label></div>
    <div class="muted">${out?`残り2体の候補から${out}枚を外しています（ケースの中の${rest.length}枚からえらびます）。`:'外しているピックはありません。'}${rest.length<2?'<br><span class="warn">残り2体の候補が2枚より少ないので、組み合わせを出せません。チェックを外すか、ケースにピックを足してください。</span>':''}</div>`;
 }
-function setAnchor(id){S.anchor=S.anchor===id?'':id;save();render();toast(S.anchor?'いつもの1体を決めました':'いつもの1体を外しました')}
+function setAnchor(id){S.anchor=S.anchor===id?'':id;if(S.anchor){if(!S.caseIds.includes(id)){const prev=S.caseIds.slice();S.caseIds.push(id);logCase(prev,'いつもの1体')}if(!S.caseLock.includes(id))S.caseLock.push(id)}NEXT=null;SPARE=null;save();render();toast(S.anchor?'いつもの1体を決めました':'いつもの1体を外しました')}
 function caseReport(ps){
   return caseOpps().map(o=>{const rs=ps.map(p=>vsScore(p,o));const hit=rs.filter(r=>r.am===2),safe=hit.filter(r=>r.dm!==2);return safe.length>=2?3:hit.length>=1?2:1});
 }
@@ -466,10 +469,15 @@ function pCase(){
    <label><input type="checkbox" ${S.skipLow?'checked':''} onchange="S.skipLow=this.checked;NEXT=null;save();render()"> ★2・★3は候補にしない</label>
    <button class="btn p" onclick="findBestCase()" ${caseBusy?'disabled':''}>${caseBusy?'さがしています…':`ベストの${N}枚を探す`}</button></div>
    <div class="muted" style="margin-top:6px">「固定」にしたピックは、探し直しても必ず残ります。相手や重みを変えたら、もう一度「探す」を押してください。</div></div>`;
+  const AN=BYID[S.anchor];
+  if(AN){const cf=ps.filter(p=>!lowOK(p)),kinds=[...new Set(AN.gim.map(g=>GIMN[g.k]||g.k))];
+    h+=`<div class="card"><b>いつもの1体：${esc(AN.name)}</b> <span class="muted">${esc(AN.id)}</span>　${S.caseIds.includes(AN.id)?'':'<span class="warn">（ケースに入っていません）</span>'}
+     <div class="muted" style="margin-top:4px">${S.anGim!==false&&kinds.length?'同じギミック（'+kinds.join('・')+'）':''}${S.anGim!==false&&kinds.length&&S.anWt?'と':''}${S.anWt?'同じわざタイプ（'+esc(AN.wt)+'）':''}${(S.anGim!==false&&kinds.length)||S.anWt?'のピックはケースに入れません（固定したものは別）。':'いつもの1体にギミックがないので、外すピックはありません。'} 切りかえは「持っていく用」で。</div>
+     ${cf.length?`<div class="alert" style="margin-top:6px">いまのケースに、いつもの1体とぶつかるピックが${cf.length}枚あります：${cf.map(p=>esc(p.name)).join('、')}　<button class="btn s p" onclick="findBestCase()">ぶつかるピックを外して探し直す</button></div>`:''}</div>`}
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><b>いまのケース（${ps.length}/${N}）</b><span class="row">${ps.length?`<button class="btn s b" onclick="go('carry')">持っていく用を見る</button>`:''}<button class="btn s" onclick="F.own='have';go('zukan')">図鑑から足す</button><button class="btn s d" onclick="askOk('ケースを空にしますか？（固定も外れます）').then(ok=>{if(ok){const prev=S.caseIds.slice();S.caseIds=[];S.caseLock=[];logCase(prev,'空にした');NEXT=null;save();render()}})">空にする</button></span></div>`;
   if(ps.length>N)h+=`<div class="alert">⚠ ${N}枚より${ps.length-N}枚多く入っています。</div>`;
   const wtc={};ps.forEach(p=>wtc[p.wt]=(wtc[p.wt]||0)+1);
-  h+=ps.length?`<div class="muted" style="margin:6px 0">わざタイプの内訳：${Object.entries(wtc).sort((a,b)=>b[1]-a[1]).map(([t,n])=>chip(t)+'×'+n).join(' ')}</div><div class="picks">${ps.map(p=>{const lk=S.caseLock.includes(p.id);return `<div class="incard" style="position:relative">${pcHtml(p,`detail('${p.id}')`,true)}<span class="lock"><button class="btn s" onclick="toggleLock('${p.id}')" title="探し直しても残す">${lk?'📌固定中':'固定'}</button> <button class="btn s" onclick="caseRemove('${p.id}')">外す</button></span></div>`}).join('')}</div>`:'<div class="muted" style="margin-top:8px">まだ空です。上の「ベストの'+N+'枚を探す」を押してください。</div>';
+  h+=ps.length?`<div class="muted" style="margin:6px 0">わざタイプの内訳：${Object.entries(wtc).sort((a,b)=>b[1]-a[1]).map(([t,n])=>chip(t)+'×'+n).join(' ')}</div><div class="picks">${ps.map(p=>{const lk=S.caseLock.includes(p.id);return `<div class="incard" style="position:relative">${pcHtml(p,`detail('${p.id}')`,true)}<span class="lock"><button class="btn s" onclick="toggleLock('${p.id}')" title="探し直しても残す">${lk?'📌固定中':'固定'}</button>${S.anchor===p.id?' <b class="ok">いつもの1体</b>':''} <button class="btn s" onclick="caseRemove('${p.id}')">外す</button></span></div>`}).join('')}</div>`:'<div class="muted" style="margin-top:8px">まだ空です。上の「ベストの'+N+'枚を探す」を押してください。</div>';
   h+=`</div>`;
   if(ps.length){
     // 対応できる範囲
@@ -524,7 +532,7 @@ function calcSpare(){if(spareBusy)return;spareBusy=true;render();setTimeout(()=>
   const E=caseEngine();
   const list=ownedList().map(p=>{const n=S.own[p.id],inC=S.caseIds.includes(p.id),extra=inC?n-1:n;if(extra<=0)return null;
     if(inC)return {p,n,extra,k:2,g:0,lab:`ダブり（ケースに1枚・あと${extra}枚）`};
-    if(!lowOK(p))return {p,n,extra,k:0,g:-1,lab:'出番なし（★2・★3は候補にしない設定）'};
+    if(!lowOK(p))return {p,n,extra,k:0,g:-1,lab:anOK(p)?'出番なし（★2・★3は候補にしない設定）':'出番なし（いつもの1体と同じギミック・わざタイプ）'};
     const g=E.base?evalAdd(E,p).gain/E.base*100:0;
     return g<0.05?{p,n,extra,k:0,g,lab:'出番なし（入れても強くならない）'}:{p,n,extra,k:1,g,lab:`控え（入れれば +${g.toFixed(1)}%）`}}).filter(Boolean)
     .sort((a,b)=>a.k-b.k||(a.k===1?b.g-a.g:0)||gradeN(a.p)-gradeN(b.p));
@@ -594,8 +602,9 @@ function pCarry(){
 }
 // ピックの画面に出す「ケースに入れるべき？」
 function judgeHtml(p){
+  if(S.caseIds.includes(p.id)&&!lowOK(p))return `<div class="alert" style="margin:8px 0">いつもの1体（${esc(BYID[S.anchor].name)}）と同じギミック・わざタイプです。ケースから外すと、ほかのピックが入れます。 <button class="btn s" onclick="caseRemove('${p.id}');detail('${p.id}')">ケースから外す</button></div>`;
   if(!S.caseIds.length||S.caseIds.includes(p.id))return S.caseIds.includes(p.id)?`<div class="good">✓ このピックはケースに入っています。 <button class="btn s ${S.anchor===p.id?'':'p'}" onclick="setAnchor('${p.id}');detail('${p.id}')">${S.anchor===p.id?'いつもの1体を外す':'いつもの1体にする'}</button></div>`:'';
-  if(!lowOK(p))return '<div class="muted" style="margin:8px 0">★2・★3はケースの候補にしない設定です（ケース画面で切りかえ）。</div>';
+  if(!lowOK(p))return anOK(p)?'<div class="muted" style="margin:8px 0">★2・★3はケースの候補にしない設定です（ケース画面で切りかえ）。</div>':`<div class="muted" style="margin:8px 0">いつもの1体（${esc(BYID[S.anchor].name)}）と同じギミック・わざタイプなので、ケースに入れない設定です（持っていく用で切りかえ）。</div>`;
   const E=caseEngine();const r=evalAdd(E,p);const pc=r.gain/E.base*100;
   if(pc<0.05)return `<div class="note" style="margin:8px 0">ケースに入れても強くなりません（いまのケースのほうが強い）。</div>`;
   return `<div class="good" style="margin:8px 0">★ ケースに入れると、ケース全体が <b>+${pc.toFixed(1)}%</b> 強くなります${r.out?`（<b>${esc(r.out.name)}</b> ${esc(r.out.id)} と入れかえ）`:'（空きに入れる）'}。${owned(p)?` <button class="btn s p" onclick="caseSwap('${p.id}','${r.out?r.out.id:''}')">入れかえる</button>`:''}</div>`;

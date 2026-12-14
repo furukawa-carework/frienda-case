@@ -179,7 +179,7 @@ const aishTxt=m=>m===2?'ばつぐん':m===.5?'いまひとつ':'ふつう';
 const KEY='frienda-deck-v2';
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:''},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);}
+  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:''},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);}
 let SAVE_NG=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVE_NG=false}catch(e){if(!SAVE_NG){SAVE_NG=true;setTimeout(()=>say('この携帯（ブラウザ）では保存できませんでした。設定の「控えをコピー」で控えを取っておいてください。'),0)}}}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -221,7 +221,7 @@ function filterPicks(f){
 }
 function filterBar(f,fn){
   const sel=(k,opts,all)=>`<select onchange="${fn}('${k}',this.value)"><option value="">${all}</option>${opts.map(([v,n])=>`<option value="${v}" ${f[k]===v?'selected':''}>${n}</option>`).join('')}</select>`;
-  return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oninput="${fn}('q',this.value,1)" style="width:150px">
+  return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>${fn}('q',v,1))" oninput="qIn(event,v=>${fn}('q',v,1))" style="width:150px">
    ${sel('dan',danList().map(d=>[d,danName(d)]),'弾 全部')}
    ${sel('grade',[['5','★5'],['4','★4'],['3','★3'],['2','★2']],'グレード全部')}
    ${sel('type',TYPES.map(t=>[t,t]),'ポケタイプ全部')}
@@ -232,6 +232,9 @@ function filterBar(f,fn){
    <select onchange="${fn}('sort',this.value)">${[['no','番号順'],['newer','新しい弾から'],['pe','ポケエネ順'],['spd','すばやさ順'],['atk','こうげき順'],['hp','HP順'],['name','名前順']].map(([v,n])=>`<option value="${v}" ${f.sort===v?'selected':''}>${n}</option>`).join('')}</select></div>`;
 }
 function setF(k,v,typing){F[k]=v;F.limit=120;render();if(typing)refocus('fq')}
+// 日本語の変換中（ひらがな→漢字など）に画面を描き直すと、打った文字が消える。変換が終わってから、少し待って探す
+let QC=false,QT=null;
+function qIn(e,fn){if(e.type==='compositionstart'){QC=true;clearTimeout(QT);return}if(e.type==='compositionend')QC=false;if(QC||e.isComposing||!fn)return;const v=e.target.value;clearTimeout(QT);QT=setTimeout(()=>fn(v),400)}
 function refocus(id){const q=document.getElementById(id);if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
 
 // ---------- 画面
@@ -417,6 +420,23 @@ function best3(){
   const hit=opps.filter(o=>t.some(p=>vsScore(p,o).am===2)).length;
   return {picks:t,hit,n:opps.length};
 }
+// いつもの1体（固定）：どの相手にも平均して強いピック。残りの2体は相手を見てえらぶ
+function anchorRank(ps){
+  const opps=caseOpps(),W=opps.map(oppW),sw=W.reduce((a,b)=>a+b,0)||1;
+  const r=ps.map(p=>{let s=0,hit=0,weak=0;opps.forEach((o,j)=>{const v=vsScore(p,o);s+=W[j]*v.pb;if(v.am===2)hit++;if(v.am===.5||v.dm===2)weak++});return {p,s:s/sw,hit,weak,n:opps.length}}).sort((a,b)=>b.s-a.s);
+  const top=r.length?r[0].s:1;r.forEach(x=>x.pc=Math.round(x.s/top*100));return r;
+}
+function anchorPick(ps){return ps.find(p=>p.id===S.anchor)||null}
+// 相手 opps に対して、いつもの1体 a と組む2体をケースからえらぶ
+function pairFor(a,ps,opps){
+  const rest=ps.filter(p=>p.id!==a.id);if(rest.length<2||!opps.length)return null;
+  const all=[a,...rest],W=opps.map(oppW),{SC,SG}=mats(all,opps);let best=null;
+  for(let i=1;i<all.length;i++)for(let j=i+1;j<all.length;j++){const v=caseObj([0,i,j],SC,SG,W);if(!best||v>best.v)best={v,i,j}}
+  const t=[all[best.i],all[best.j]];
+  const hit=opps.filter(o=>[a,...t].some(p=>vsScore(p,o).am===2)).length;
+  return {picks:t,hit,n:opps.length};
+}
+function setAnchor(id){S.anchor=S.anchor===id?'':id;save();render();toast(S.anchor?'いつもの1体を決めました':'いつもの1体を外しました')}
 function caseReport(ps){
   return caseOpps().map(o=>{const rs=ps.map(p=>vsScore(p,o));const hit=rs.filter(r=>r.am===2),safe=hit.filter(r=>r.dm!==2);return safe.length>=2?3:hit.length>=1?2:1});
 }
@@ -534,23 +554,34 @@ function pCarry(){
   const ps=S.caseIds.map(i=>BYID[i]).filter(Boolean);
   if(!ps.length){M().innerHTML=`<h2>持っていく用</h2><div class="note">ケースがまだ空です。先に「ケース」画面でケースを選んでください。</div>`;return}
   const opps=caseOpps(),d=new Date();
-  const rows=TYPES.map(t=>{let os=opps.filter(o=>o.types.includes(t));if(!os.length)os=PICKS.filter(o=>o.types.includes(t));const W=os.map(oppW),sw=W.reduce((a,b)=>a+b,0)||1;
-    const r=ps.map(p=>{let s=0,hh=0;os.forEach((o,j)=>{const v=vsScore(p,o);s+=W[j]*v.pt;if(v.am===2)hh+=W[j]});return {p,s:s/sw,hit:hh/sw}}).sort((a,b)=>b.s-a.s).slice(0,3);return {t,r}});
-  const b3=best3();
+  const AN=anchorPick(ps),AR=anchorRank(ps);
+  const osOf=t=>{let os=opps.filter(o=>o.types.includes(t));if(!os.length)os=PICKS.filter(o=>o.types.includes(t));return os};
+  const rows=TYPES.map(t=>{const os=osOf(t),W=os.map(oppW),sw=W.reduce((a,b)=>a+b,0)||1;
+    const sc=p=>{let s=0,hh=0,wk=0;os.forEach((o,j)=>{const v=vsScore(p,o);s+=W[j]*v.pt;if(v.am===2)hh+=W[j];if(v.am===.5||v.dm===2)wk+=W[j]});return {p,s:s/sw,hit:hh/sw,weak:wk/sw}};
+    if(AN){const pr=pairFor(AN,ps,os);return {t,a:sc(AN),r:pr?pr.picks.map(sc):[]}}
+    return {t,r:ps.map(sc).sort((a,b)=>b.s-a.s).slice(0,3)}});
+  const b3=AN?null:best3(),b2=AN?pairFor(AN,ps,opps):null;
+  const AT=AR.slice(0,5);
   const holeT=TYPES.filter(t=>!ps.some(p=>hitsType(p,t)));
   const mini=p=>`<div class="m" onclick="detail('${p.id}')">${IMG[p.id]?`<img src="${IMG[p.id]}" alt="">`:ball(p.types[0])}<div><div class="nm">${esc(p.name)} <span class="stars">${'★'.repeat(gradeN(p))}</span></div><div>${p.types.map(chip).join('')}</div><div class="muted">わざ ${chip(p.wt)} すばやさ${p.spL}</div><div>${gmHtml(p)}</div></div></div>`;
   M().innerHTML=`<div class="noprint row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">持っていく用</h2>${IN_CLAUDE?'':'<button class="btn p" onclick="print()">印刷する（PDFにも）</button>'}</div>
   <div class="note noprint">${IN_CLAUDE?'ゲームセンターに持っていく用のまとめです。携帯でこのリンクを開けば、プレイの前にすぐ見られます（印刷は、パソコンの☆作業用のファイルで開いたときにできます）。ピックを押すと、くわしい数字が出ます。':'ゲームセンターに持っていく用のまとめです。印刷するか、印刷の画面で「PDFに保存」を選んでスマホに送ると、プレイの前にすぐ見られます。ピックを押すと、くわしい数字が出ます。'}</div>
   <div class="card"><div style="font-size:18px;font-weight:800">ピックのケース（${ps.length}枚）</div><div class="muted">${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}・相手：${esc(oppLabel())}</div>
+  <h3>いつもの1体（固定）</h3>
+  ${AN?`<div class="mini">${mini(AN)}</div><div class="muted" style="margin-top:4px">相手を見る前に出す1体です。残りの2体を、相手を見てえらびます。 <button class="btn s noprint" onclick="setAnchor('${AN.id}')">固定を外す</button></div>`:'<div class="note" style="margin:6px 0">3体ぜんぶを相手に合わせてえらぶのがむずかしいときは、<b>1体を「いつもの1体」に固定</b>して、残り2体だけを相手を見てえらぶと楽です。下の候補から「これにする」を押してください。</div>'}
+  <details class="noprint" ${AN?'':'open'} style="margin:6px 0"><summary style="cursor:pointer;font-weight:700">いつもの1体の候補（ケースの中・どの相手にも強い順）</summary>
+  <div style="overflow:auto"><table><tr><th>ピック</th><th>どの相手にも<br>強い</th><th>ばつぐん<br>取れる</th><th>苦手な<br>相手</th><th></th></tr>${AT.map(x=>`<tr><td style="text-align:left;cursor:pointer" onclick="detail('${x.p.id}')"><b>${esc(x.p.name)}</b> <span class="stars">${'★'.repeat(gradeN(x.p))}</span><br>わざ ${chip(x.p.wt)} ${gmHtml(x.p)}</td><td><b>${x.pc}</b></td><td>${x.hit}/${x.n}</td><td class="${x.weak>x.n/3?'warn':''}">${x.weak}</td><td>${S.anchor===x.p.id?'<b class="ok">いつもの1体</b>':`<button class="btn s p" onclick="setAnchor('${x.p.id}')">これにする</button>`}</td></tr>`).join('')}</table></div>
+  <div class="muted">「どの相手にも強い」はケースの中のいちばんを100にした目安です。「苦手な相手」＝こちらのわざが「いまひとつ」か、相手のわざが「ばつぐん」になる相手の数。ピックの画面からも「いつもの1体にする」でえらべます。</div></details>
+  ${b2?`<h3>迷ったら、いつもの1体＋この2匹</h3><div class="mini">${b2.picks.map(mini).join('')}</div><div class="muted" style="margin-top:4px">3匹で、相手${b2.n}匹のうち${b2.hit}匹（${Math.round(b2.hit/b2.n*100)}%）に「ばつぐん」</div>`:''}
   ${b3?`<h3>迷ったらこの3匹</h3><div class="mini">${b3.picks.map(mini).join('')}</div><div class="muted" style="margin-top:4px">相手${b3.n}匹のうち${b3.hit}匹（${Math.round(b3.hit/b3.n*100)}%）に「ばつぐん」</div>`:''}
-  <h3>相手のポケタイプを見たら、この3匹</h3>
-  <div style="overflow:auto"><table><tr><th>相手のタイプ</th><th>1</th><th>2</th><th>3</th></tr>${rows.map(x=>`<tr><td style="white-space:nowrap">${chip(x.t)}</td>${x.r.map(y=>`<td style="text-align:left">${y.hit>=.5?'<b class="ok">◎</b>':''}${esc(y.p.name)}</td>`).join('')}</tr>`).join('')}</table></div>
-  <div class="muted" style="margin-top:4px">◎＝そのタイプの相手の半分以上に「ばつぐん」が取れる。相手がタイプを2つ持っているときは、どちらの行を見てもかまいません。${holeT.length?`<br><span class="warn">ケースのだれも「ばつぐん」が取れないタイプ：</span>${holeT.map(chip).join('')}`:''}</div>
+  <h3>相手のポケタイプを見たら、${AN?'いつもの1体＋この2匹':'この3匹'}</h3>
+  <div style="overflow:auto"><table><tr><th>相手のタイプ</th>${AN?'<th>いつもの1体</th><th>2</th><th>3</th>':'<th>1</th><th>2</th><th>3</th>'}</tr>${rows.map(x=>`<tr><td style="white-space:nowrap">${chip(x.t)}</td>${x.a?`<td style="text-align:left">${x.a.weak>=.5?'<b class="warn">△苦手</b>':x.a.hit>=.5?'<b class="ok">◎</b>':''}${esc(x.a.p.name)}</td>`:''}${x.r.map(y=>`<td style="text-align:left">${y.hit>=.5?'<b class="ok">◎</b>':''}${esc(y.p.name)}</td>`).join('')}</tr>`).join('')}</table></div>
+  <div class="muted" style="margin-top:4px">◎＝そのタイプの相手の半分以上に「ばつぐん」が取れる。${AN?'△苦手＝いつもの1体が、そのタイプの相手の半分以上に苦手（2・3の2匹でおぎないます）。':''}相手がタイプを2つ持っているときは、どちらの行を見てもかまいません。${holeT.length?`<br><span class="warn">ケースのだれも「ばつぐん」が取れないタイプ：</span>${holeT.map(chip).join('')}`:''}</div>
   <h3>ケースの中身</h3><div class="mini">${ps.map(mini).join('')}</div></div>`;
 }
 // ピックの画面に出す「ケースに入れるべき？」
 function judgeHtml(p){
-  if(!S.caseIds.length||S.caseIds.includes(p.id))return S.caseIds.includes(p.id)?'<div class="good">✓ このピックはケースに入っています。</div>':'';
+  if(!S.caseIds.length||S.caseIds.includes(p.id))return S.caseIds.includes(p.id)?`<div class="good">✓ このピックはケースに入っています。 <button class="btn s ${S.anchor===p.id?'':'p'}" onclick="setAnchor('${p.id}');detail('${p.id}')">${S.anchor===p.id?'いつもの1体を外す':'いつもの1体にする'}</button></div>`:'';
   if(!lowOK(p))return '<div class="muted" style="margin:8px 0">★2・★3はケースの候補にしない設定です（ケース画面で切りかえ）。</div>';
   const E=caseEngine();const r=evalAdd(E,p);const pc=r.gain/E.base*100;
   if(pc<0.05)return `<div class="note" style="margin:8px 0">ケースに入れても強くなりません（いまのケースのほうが強い）。</div>`;
@@ -585,7 +616,7 @@ function pCmp(){
   const th=(k,n)=>`<th style="cursor:pointer;white-space:nowrap" onclick="cmpSort('${k}')">${n}${CF.sort===k?(CF.desc?' ▼':' ▲'):''}</th>`;
   h+=`<div class="card"><div class="row" style="margin-bottom:8px"><b>${from==='own'?'持っているピック':'全部のピック'}（${st.length}枚${tooMany?'・ポケエネの高い300枚':''}）</b>
    ${nOwn?`<select onchange="CF.from=this.value;render()"><option value="own" ${from==='own'?'selected':''}>持っているピック</option><option value="all" ${from==='all'?'selected':''}>全部のピック</option></select>`:''}
-   <input id="cq" placeholder="名前で探す" value="${esc(CF.q)}" oninput="CF.q=this.value;render();refocus('cq')" style="width:140px">
+   <input id="cq" placeholder="名前で探す" value="${esc(CF.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>{CF.q=v;render();refocus('cq')})" oninput="qIn(event,v=>{CF.q=v;render();refocus('cq')})" style="width:140px">
    <span class="muted">相手の数：${caseOpps().length}匹</span></div>
    <div style="overflow:auto"><table><tr><th>えらぶ</th>${th('name','名前')}${th('dan','弾')}<th>タイプ</th><th>わざ</th><th>ギミック</th>${th('pe','ポケエネ')}${th('spd','すばやさ')}${th('hp','HP')}${th('atk','こうげき')}${th('hit','ばつぐん<br>取れる相手')}${th('weak','弱い<br>相手')}${th('pt','総合の<br>強さ')}<th>ケース</th></tr>`;
   h+=st.map(x=>{const p=x.p,on=S.cmp.includes(p.id);return `<tr style="${on?'background:#eaf2ff':''}"><td><input type="checkbox" ${on?'checked':''} onchange="cmpToggle('${p.id}')"></td>

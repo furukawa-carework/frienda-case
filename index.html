@@ -220,14 +220,14 @@ function pcHtml(p,click,big){const n=S.own[p.id]||0;const g=gradeN(p);const im=b
 const F={q:'',dan:'',grade:'',type:'',wt:'',gim:'',own:'',img:'',sort:'no',limit:120};
 function filterPicks(f){
   const q=f.q.trim();
-  let l=PICKS.filter(p=>(!q||p.name.includes(q)||p.id.includes(q))&&(!f.dan||p.dan===f.dan)&&(!f.grade||gradeN(p)===+f.grade)&&(!f.type||p.types.includes(f.type))&&(!f.wt||p.wt===f.wt)&&(!f.gim||(f.gim==='なし'?!p.gim.length:p.gim.some(g=>g.k===f.gim)))&&(!f.own||(f.own==='have'?owned(p):f.own==='want'?S.want[p.id]:f.own==='case'?S.caseIds.includes(p.id):!owned(p)))&&(!f.img||(f.img==='y'?!!IMG[p.id]:!IMG[p.id])));
+  let l=PICKS.filter(p=>qHit(p,q)&&(!f.dan||p.dan===f.dan)&&(!f.grade||gradeN(p)===+f.grade)&&(!f.type||p.types.includes(f.type))&&(!f.wt||p.wt===f.wt)&&(!f.gim||(f.gim==='なし'?!p.gim.length:p.gim.some(g=>g.k===f.gim)))&&(!f.own||(f.own==='have'?owned(p):f.own==='want'?S.want[p.id]:f.own==='case'?S.caseIds.includes(p.id):!owned(p)))&&(!f.img||(f.img==='y'?!!IMG[p.id]:!IMG[p.id])));
   const di=d=>{const i=DAN_ORDER.indexOf(d);return i<0?99:i};
   const so={no:(a,b)=>di(a.dan)-di(b.dan)||a.id.localeCompare(b.id,'ja',{numeric:true}),newer:(a,b)=>di(b.dan)-di(a.dan)||a.id.localeCompare(b.id,'ja',{numeric:true}),pe:(a,b)=>b.pe-a.pe,spd:(a,b)=>b.spL-a.spL||b.spV-a.spV,atk:(a,b)=>atkOf(b)-atkOf(a),hp:(a,b)=>b.hp-a.hp,name:(a,b)=>a.name.localeCompare(b.name,'ja')}[f.sort];
   return l.sort(so);
 }
 function filterBar(f,fn){
   const sel=(k,opts,all)=>`<select onchange="${fn}('${k}',this.value)"><option value="">${all}</option>${opts.map(([v,n])=>`<option value="${v}" ${f[k]===v?'selected':''}>${n}</option>`).join('')}</select>`;
-  return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>${fn}('q',v,1))" oninput="qIn(event,v=>${fn}('q',v,1))" style="width:150px">
+  return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>${fn}('q',v,1))" oninput="qIn(event,v=>${fn}('q',v,1))" onchange="if(this.value!==F.q&&'${fn}'==='setF')qIn(event,v=>${fn}('q',v))" onkeydown="qIn(event,v=>${fn}('q',v,1))" enterkeyhint="search" style="width:150px">
    ${sel('dan',danList().map(d=>[d,danName(d)]),'弾 全部')}
    ${sel('grade',[['5','★5'],['4','★4']],'グレード全部')}
    ${sel('type',TYPES.map(t=>[t,t]),'ポケタイプ全部')}
@@ -240,7 +240,9 @@ function filterBar(f,fn){
 function setF(k,v,typing){F[k]=v;F.limit=120;render();if(typing)refocus('fq')}
 // 日本語の変換中（ひらがな→漢字など）に画面を描き直すと、打った文字が消える。変換が終わってから、少し待って探す
 let QC=false,QT=null;
-function qIn(e,fn){if(e.type==='compositionstart'){QC=true;clearTimeout(QT);return}if(e.type==='compositionend')QC=false;if(QC||e.isComposing||!fn)return;const v=e.target.value;clearTimeout(QT);QT=setTimeout(()=>fn(v),400)}
+function qNorm(x){return String(x||'').normalize('NFKC').replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60)).replace(/\s+/g,'').toLowerCase()}
+function qHit(p,q){if(!q)return true;const n=qNorm(q);return qNorm(p.name).includes(n)||qNorm(p.id).includes(n)}
+function qIn(e,fn){if(e.type==='change'||e.type==='keydown'){if(e.type==='keydown'&&e.key!=='Enter')return;QC=false;clearTimeout(QT);fn&&fn(e.target.value);return}if(e.type==='compositionstart'){QC=true;clearTimeout(QT);return}if(e.type==='compositionend')QC=false;if(QC||e.isComposing||!fn)return;const v=e.target.value;clearTimeout(QT);QT=setTimeout(()=>fn(v),400)}
 function refocus(id){const q=document.getElementById(id);if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
 
 // ---------- 画面
@@ -669,7 +671,7 @@ function pCmp(){
   else if(sel.length===1)h+=`<div class="card">「${esc(sel[0].name)}」をえらんでいます。もう1枚以上えらぶと比較が出ます。 <button class="btn s" onclick="S.cmp=[];save();render()">えらび直す</button></div>`;
   h+=typeBest(from);
   const q=CF.q.trim();
-  let ps=(from==='own'?ownedList():PICKS).filter(p=>!q||p.name.includes(q)||p.id.includes(q));
+  let ps=(from==='own'?ownedList():PICKS).filter(p=>qHit(p,q));
   const tooMany=ps.length>300;if(tooMany)ps=ps.slice().sort((a,b)=>b.pe-a.pe).slice(0,300);
   const st=cmpStats(ps);
   const key={pt:x=>x.pt,hit:x=>x.hit,weak:x=>-x.weak,pe:x=>x.p.pe,spd:x=>x.p.spL*1000+x.p.spV,hp:x=>x.p.hp,atk:x=>x.atk,def:x=>x.p.kind,name:x=>x.p.name,dan:x=>DAN_ORDER.indexOf(x.p.dan)*1e4+(parseInt(x.p.id.split('-')[2])||0)}[CF.sort];
@@ -678,7 +680,7 @@ function pCmp(){
   const th=(k,n)=>`<th style="cursor:pointer;white-space:nowrap" onclick="cmpSort('${k}')">${n}${CF.sort===k?(CF.desc?' ▼':' ▲'):''}</th>`;
   h+=`<div class="card"><div class="row" style="margin-bottom:8px"><b>${from==='own'?'持っているピック':'全部のピック'}（${st.length}枚${tooMany?'・ポケエネの高い300枚':''}）</b>
    ${nOwn?`<select onchange="CF.from=this.value;render()"><option value="own" ${from==='own'?'selected':''}>持っているピック</option><option value="all" ${from==='all'?'selected':''}>全部のピック</option></select>`:''}
-   <input id="cq" placeholder="名前で探す" value="${esc(CF.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>{CF.q=v;render();refocus('cq')})" oninput="qIn(event,v=>{CF.q=v;render();refocus('cq')})" style="width:140px">
+   <input id="cq" placeholder="名前で探す" value="${esc(CF.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>{CF.q=v;render();refocus('cq')})" oninput="qIn(event,v=>{CF.q=v;render();refocus('cq')})" onchange="if(this.value!==CF.q)qIn(event,v=>{CF.q=v;render()})" onkeydown="qIn(event,v=>{CF.q=v;render();refocus('cq')})" enterkeyhint="search" style="width:140px">
    <span class="muted">相手の数：${caseOpps().length}匹</span></div>
    <div style="overflow:auto"><table><tr><th>えらぶ</th>${th('name','名前')}${th('dan','弾')}<th>タイプ</th><th>わざ</th><th>ギミック</th>${th('pe','ポケエネ')}${th('spd','すばやさ')}${th('hp','HP')}${th('atk','こうげき')}${th('hit','ばつぐん<br>取れる相手')}${th('weak','弱い<br>相手')}${th('pt','総合の<br>強さ')}<th>ケース</th></tr>`;
   h+=st.map(x=>{const p=x.p,on=S.cmp.includes(p.id);return `<tr style="${on?'background:#eaf2ff':''}"><td><input type="checkbox" ${on?'checked':''} onchange="cmpToggle('${p.id}')"></td>

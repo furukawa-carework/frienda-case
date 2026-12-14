@@ -284,7 +284,7 @@ function stepsBar(){
 
 // ---------- ピック図鑑
 function pZukan(){
-  let l=filterPicks(F);const hideLow=F.bulk&&S.skipLow&&!F.grade;const nLow=hideLow?l.filter(p=>gradeN(p)<4).length:0;if(hideLow)l=l.filter(p=>gradeN(p)>=4);const have=ownedList();
+  let l=filterPicks(F);const hideLow=F.bulk&&S.skipLow&&!F.grade;const nLow=hideLow?l.filter(p=>p.dan!=='P'&&gradeN(p)<4).length:0;if(hideLow)l=l.filter(p=>p.dan==='P'||gradeN(p)>=4);const have=ownedList();
   let h=`<h2>ピック図鑑 <span class="muted">全${PICKS.length}枚</span></h2>
   <div class="note">ピックを押すと、くわしい数字を見たり「持っている」の数を入れたりできます。持っている：<b>${have.length}種類</b>（${have.reduce((a,p)=>a+S.own[p.id],0)}枚）・ほしい：<b>${Object.keys(S.want).length}種類</b>・画像：<b>${Object.keys(IMG).length}枚</b></div>
   <div class="card"><div class="row" style="margin-bottom:8px"><button class="btn s ${F.bulk?'':'b'}" onclick="F.bulk=false;render()">カードで見る</button><button class="btn s ${F.bulk?'b':''}" onclick="F.bulk=true;F.limit=Math.max(F.limit,300);render()">まとめて登録（チェック表）</button>
@@ -341,7 +341,7 @@ async function imgBulk(files){let ok=0;const ng=[];for(const f of files){const p
   render();say(`${ok}枚の画像を付けました。`+(ng.length?`\n番号が分からず付けられなかったもの（${ng.length}枚）：\n`+ng.slice(0,20).join('\n'):''))}
 document.addEventListener('paste',e=>{if(!CUR_DETAIL||!e.clipboardData)return;const it=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'));if(it){e.preventDefault();imgFile(CUR_DETAIL,it.getAsFile())}});
 function bulkSet(id,n){if(n>0){S.own[id]=n;delete S.want[id]}else delete S.own[id];NEXT=null;save();render()}
-async function bulkAll(v){const l=filterPicks(F).filter(p=>!(S.skipLow&&!F.grade)||gradeN(p)>=4).slice(0,F.limit);if(!await askOk(`表に出ている${l.length}枚を${v?'全部「持っている」（1枚）':'全部0'}にしますか？`))return;l.forEach(p=>{if(v){if(!S.own[p.id])S.own[p.id]=1;delete S.want[p.id]}else delete S.own[p.id]});NEXT=null;save();render()}
+async function bulkAll(v){const l=filterPicks(F).filter(p=>!(S.skipLow&&!F.grade)||p.dan==='P'||gradeN(p)>=4).slice(0,F.limit);if(!await askOk(`表に出ている${l.length}枚を${v?'全部「持っている」（1枚）':'全部0'}にしますか？`))return;l.forEach(p=>{if(v){if(!S.own[p.id])S.own[p.id]=1;delete S.want[p.id]}else delete S.own[p.id]});NEXT=null;save();render()}
 function setOwn(id,d){const n=Math.max(0,(S.own[id]||0)+d);if(n)S.own[id]=n;else delete S.own[id];if(n)delete S.want[id];save();detail(id);render()}
 function setWant(id,v){if(v)S.want[id]=1;else delete S.want[id];save();render()}
 

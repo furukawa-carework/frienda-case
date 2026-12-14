@@ -137,12 +137,17 @@ const RAW=[["1-1-001","コライドン",244,"★5","",4,112,"かくとう|ドラ
 const DAN_ORDER=['1弾','2弾','3弾','4弾','5弾','BT1弾','BT2弾','BT3弾','BT4弾','BT5弾','XT1弾','XT2弾','XT3弾','F','P'];
 const DAN_NAME={'1弾':'1弾','2弾':'2弾','3弾':'3弾','4弾':'4弾','5弾':'5弾','BT1弾':'ベストタッグ1弾','BT2弾':'ベストタッグ2弾','BT3弾':'ベストタッグ3弾','BT4弾':'ベストタッグ4弾','BT5弾':'ベストタッグ5弾','XT1弾':'エクストレジャー1弾','XT2弾':'エクストレジャー2弾','XT3弾':'エクストレジャー3弾','F':'スペシャル(F)','P':'プロモ(P)'};
 const GM_NAME={T:'テラスタル',Z:'Zわざ',M:'メガシンカ',G:'タッグわざ',D:'ダイマックス'};
-let PICKS=[],BYID={};
+let PICKS=[],BYID={},ALLP=[];
+const isLow=p=>/^★[23]$/.test(String(p.grade));
 function buildPicks(){
   PICKS=RAW.map(r=>({id:r[0],name:r[1],pe:r[2],grade:r[3],flag:r[4],spL:r[5],spV:r[6],types:r[7].split('|').filter(Boolean),wt:r[8],hp:r[9],atk:r[10],def:r[11],spa:r[12],spd:r[13],acc:r[14],pow:r[15],kind:r[16],
     gim:r[17]?r[17].split(';').map(g=>({k:g[0],v:g.slice(2)})):[],dan:r[18]}));
   (S.custom||[]).forEach(c=>PICKS.push(Object.assign({custom:1},c)));
   BYID={};PICKS.forEach(p=>BYID[p.id]=p);
+  // ★2・★3はアプリに出さない。相手（どの相手にも強いかの計算）にだけ使う
+  ALLP=PICKS;PICKS=ALLP.filter(p=>!isLow(p));
+  const hi=id=>BYID[id]&&!isLow(BYID[id]);
+  S.caseIds=(S.caseIds||[]).filter(hi);S.caseLock=(S.caseLock||[]).filter(hi);S.cmp=(S.cmp||[]).filter(hi);if(S.anchor&&!hi(S.anchor))S.anchor='';
   setLatest();
 }
 const gradeN=p=>{const m=String(p.grade).match(/★(\d)/);if(m)return +m[1];return p.grade==='Pスーパートレジャー'?5:p.grade==='Pトレジャー'?4:3};
@@ -179,7 +184,7 @@ const aishTxt=m=>m===2?'ばつぐん':m===.5?'いまひとつ':'ふつう';
 const KEY='frienda-deck-v2';
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);}
+  S=Object.assign({own:{},want:{},page:'case',custom:[],cmp:[],useGim:true,gimBonus:20,caseN:22,caseIds:[],caseLock:[],caseFrom:'own',caseOpp:'latest',oppWt:'treasure',skipLow:true,caseLog:[],latest:'',anchor:'',anGim:true,anWt:false},S||{});['decks','cur','opp','vsFrom','onlyOwnDeck'].forEach(k=>delete S[k]);S.skipLow=true;}
 let SAVE_NG=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVE_NG=false}catch(e){if(!SAVE_NG){SAVE_NG=true;setTimeout(()=>say('この携帯（ブラウザ）では保存できませんでした。設定の「控えをコピー」で控えを取っておいてください。'),0)}}}
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -223,7 +228,7 @@ function filterBar(f,fn){
   const sel=(k,opts,all)=>`<select onchange="${fn}('${k}',this.value)"><option value="">${all}</option>${opts.map(([v,n])=>`<option value="${v}" ${f[k]===v?'selected':''}>${n}</option>`).join('')}</select>`;
   return `<div class="row"><input id="fq" placeholder="名前・番号で探す" value="${esc(f.q)}" oncompositionstart="qIn(event)" oncompositionend="qIn(event,v=>${fn}('q',v,1))" oninput="qIn(event,v=>${fn}('q',v,1))" style="width:150px">
    ${sel('dan',danList().map(d=>[d,danName(d)]),'弾 全部')}
-   ${sel('grade',[['5','★5'],['4','★4'],['3','★3'],['2','★2']],'グレード全部')}
+   ${sel('grade',[['5','★5'],['4','★4']],'グレード全部')}
    ${sel('type',TYPES.map(t=>[t,t]),'ポケタイプ全部')}
    ${sel('wt',TYPES.map(t=>[t,t]),'わざタイプ全部')}
    ${sel('gim',[['T','テラスタル'],['Z','Zわざ'],['M','メガシンカ'],['G','タッグわざ'],['D','ダイマックス'],['なし','ギミックなし']],'ギミック全部')}
@@ -251,7 +256,7 @@ function pZukan(){
   <div class="note">ピックを押すと、くわしい数字を見たり「持っている」の数を入れたりできます。持っている：<b>${have.length}種類</b>（${have.reduce((a,p)=>a+S.own[p.id],0)}枚）・ほしい：<b>${Object.keys(S.want).length}種類</b>・画像：<b>${Object.keys(IMG).length}枚</b></div>
   <div class="card"><div class="row" style="margin-bottom:8px"><button class="btn s ${F.bulk?'':'b'}" onclick="F.bulk=false;render()">カードで見る</button><button class="btn s ${F.bulk?'b':''}" onclick="F.bulk=true;F.limit=Math.max(F.limit,300);render()">まとめて登録（チェック表）</button>
    ${F.bulk?'<span class="muted">弾を選んで、持っているピックにチェックを付けていくと早いです。</span>':''}
-   ${F.bulk?`<label class="muted"><input type="checkbox" ${S.skipLow?'checked':''} onchange="S.skipLow=this.checked;NEXT=null;save();render()"> ★2・★3を隠す（ケースの候補にしない）${nLow?'：'+nLow+'枚を隠しています':''}</label>`:''}</div>${filterBar(F,'setF')}<div class="muted" style="margin-top:6px">${l.length}枚</div></div>`;
+   </div>${filterBar(F,'setF')}<div class="muted" style="margin-top:6px">${l.length}枚</div></div>`;
   if(F.bulk){
     h+=`<div class="card"><div class="row" style="margin-bottom:8px"><button class="btn s" onclick="bulkAll(1)">表に出ている${Math.min(l.length,F.limit)}枚を全部「持っている」に</button><button class="btn s d" onclick="bulkAll(0)">表に出ている分を全部0に</button></div>
     <div style="overflow:auto"><table><tr><th>持っている</th><th>数</th><th>番号</th><th>画像</th><th style="text-align:left">名前</th><th>弾</th><th>タイプ</th><th>わざ</th><th>ギミック</th></tr>${l.slice(0,F.limit).map(p=>{const n=S.own[p.id]||0;return `<tr style="${n?'background:#eaf8ee':''}"><td><input type="checkbox" style="width:20px;height:20px" ${n?'checked':''} onchange="bulkSet('${p.id}',this.checked?1:0)"></td>
@@ -332,12 +337,12 @@ function vsScore(p,o){
 // いまの弾：設定で選べる。「自動」はデータの中でいちばん新しい弾
 let LATEST='XT3弾';
 const danName=d=>DAN_NAME[d]||d;
-function danList(){const s=new Set(PICKS.map(p=>p.dan));const l=DAN_ORDER.filter(d=>s.has(d));[...s].forEach(d=>{if(!l.includes(d))l.push(d)});return l}
-function autoLatest(){const s=new Set(PICKS.map(p=>p.dan));const extra=[...s].filter(d=>!DAN_ORDER.includes(d)&&d!=='自分で足した');if(extra.length)return extra[extra.length-1];for(let i=DAN_ORDER.length-1;i>=0;i--){const d=DAN_ORDER[i];if(d!=='F'&&d!=='P'&&s.has(d))return d}return 'XT3弾'}
+function danList(){const s=new Set(ALLP.map(p=>p.dan));const l=DAN_ORDER.filter(d=>s.has(d));[...s].forEach(d=>{if(!l.includes(d))l.push(d)});return l}
+function autoLatest(){const s=new Set(ALLP.map(p=>p.dan));const extra=[...s].filter(d=>!DAN_ORDER.includes(d)&&d!=='自分で足した');if(extra.length)return extra[extra.length-1];for(let i=DAN_ORDER.length-1;i>=0;i--){const d=DAN_ORDER[i];if(d!=='F'&&d!=='P'&&s.has(d))return d}return 'XT3弾'}
 function setLatest(){const l=danList();LATEST=S.latest&&l.includes(S.latest)?S.latest:autoLatest()}
 const oppLabel=()=>({latest:'いまの弾 '+danName(LATEST),high:'全部の弾の★4・★5',all:'全部の弾の全部'}[S.caseOpp]||'');
 let caseBusy=false,NEXT=null,nextBusy=false;
-function caseOpps(){const k=S.caseOpp;return k==='latest'?PICKS.filter(p=>p.dan===LATEST):k==='high'?PICKS.filter(p=>gradeN(p)>=4):PICKS}
+function caseOpps(){const k=S.caseOpp;return k==='latest'?ALLP.filter(p=>p.dan===LATEST):k==='high'?ALLP.filter(p=>gradeN(p)>=4):ALLP}
 const OPPWT={treasure:['★5・★4を重く（★5は3倍・★4は2倍）',{5:3,4:2}],super:['★5をとくに重く（★5は5倍・★4は2倍）',{5:5,4:2}],even:['みんな同じ（よく出る★2・★3も同じに見る）',{}]};
 const oppW=o=>{const g=gradeN(o),m=(OPPWT[S.oppWt]||OPPWT.treasure)[1];return m[g>=5?5:g]||1};
 // SC：毎回使える手の点、SG：1回だけのギミック（Zわざ・メガシンカ・ダイマックス）を使ったときの点
@@ -481,7 +486,6 @@ function pCase(){
    <label>えらぶ元 <select onchange="S.caseFrom=this.value;save();render()"><option value="own" ${S.caseFrom!=='all'?'selected':''}>持っているピック（${nOwn}種類）</option><option value="all" ${S.caseFrom==='all'?'selected':''}>全部のピック（買う・交換の参考に）</option></select></label>
    <label>相手 <select onchange="S.caseOpp=this.value;NEXT=null;save();render()">${[['latest',`いまの弾（${danName(LATEST)}）`],['high','全部の弾の★4・★5'],['all','全部の弾の全部']].map(([v,n])=>`<option value="${v}" ${S.caseOpp===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <label>相手の重み <select onchange="S.oppWt=this.value;NEXT=null;save();render()">${Object.entries(OPPWT).map(([v,[n]])=>`<option value="${v}" ${S.oppWt===v?'selected':''}>${n}</option>`).join('')}</select></label>
-   <label><input type="checkbox" ${S.skipLow?'checked':''} onchange="S.skipLow=this.checked;NEXT=null;save();render()"> ★2・★3は候補にしない</label>
    <button class="btn p" onclick="findBestCase()" ${caseBusy?'disabled':''}>${caseBusy?'さがしています…':`ベストの${N}枚を探す`}</button></div>
    <div class="muted" style="margin-top:6px">「固定」にしたピックは、探し直しても必ず残ります。相手や重みを変えたら、もう一度「探す」を押してください。</div></div>`;
   const AN=BYID[S.anchor];
@@ -548,7 +552,7 @@ function calcSpare(){if(spareBusy)return;spareBusy=true;render();setTimeout(()=>
   const E=caseEngine();
   const list=ownedList().map(p=>{const n=S.own[p.id],inC=S.caseIds.includes(p.id),extra=inC?n-1:n;if(extra<=0)return null;
     if(inC)return {p,n,extra,k:2,g:0,lab:`ダブり（ケースに1枚・あと${extra}枚）`};
-    if(!lowOK(p))return {p,n,extra,k:0,g:-1,lab:anOK(p)?'出番なし（★2・★3は候補にしない設定）':'出番なし（いつもの1体と同じギミック・わざタイプ）'};
+    if(!lowOK(p))return {p,n,extra,k:0,g:-1,lab:anOK(p)?'出番なし（グレードのわからないピックは候補にしない）':'出番なし（いつもの1体と同じギミック・わざタイプ）'};
     const g=E.base?evalAdd(E,p).gain/E.base*100:0;
     return g<0.05?{p,n,extra,k:0,g,lab:'出番なし（入れても強くならない）'}:{p,n,extra,k:1,g,lab:`控え（入れれば +${g.toFixed(1)}%）`}}).filter(Boolean)
     .sort((a,b)=>a.k-b.k||(a.k===1?b.g-a.g:0)||gradeN(a.p)-gradeN(b.p));
@@ -592,7 +596,7 @@ function pCarry(){
   if(!ps.length){M().innerHTML=`<h2>持っていく用</h2><div class="note">ケースがまだ空です。先に「ケース」画面でケースを選んでください。</div>`;return}
   const opps=caseOpps(),d=new Date();
   const AN=anchorPick(ps);
-  const osOf=t=>{let os=opps.filter(o=>o.types.includes(t));if(!os.length)os=PICKS.filter(o=>o.types.includes(t));return os};
+  const osOf=t=>{let os=opps.filter(o=>o.types.includes(t));if(!os.length)os=ALLP.filter(o=>o.types.includes(t));return os};
   const rows=TYPES.map(t=>{const os=osOf(t),W=os.map(oppW),sw=W.reduce((a,b)=>a+b,0)||1;
     const sc=p=>{let s=0,hh=0,wk=0;os.forEach((o,j)=>{const v=vsScore(p,o);s+=W[j]*v.pt;if(v.am===2)hh+=W[j];if(v.am===.5||v.dm===2)wk+=W[j]});return {p,s:s/sw,hit:hh/sw,weak:wk/sw}};
     if(AN){const pr=pairFor(AN,ps,os);return {t,a:sc(AN),r:pr?pr.picks.map(sc):[]}}
@@ -618,7 +622,7 @@ function pCarry(){
 function judgeHtml(p){
   if(S.caseIds.includes(p.id)&&!lowOK(p))return `<div class="alert" style="margin:8px 0">いつもの1体（${esc(BYID[S.anchor].name)}）と同じギミック・わざタイプです。ケースから外すと、ほかのピックが入れます。 <button class="btn s" onclick="caseRemove('${p.id}');detail('${p.id}')">ケースから外す</button></div>`;
   if(!S.caseIds.length||S.caseIds.includes(p.id))return S.caseIds.includes(p.id)?`<div class="good">✓ このピックはケースに入っています。 <button class="btn s ${S.anchor===p.id?'':'p'}" onclick="setAnchor('${p.id}');detail('${p.id}')">${S.anchor===p.id?'いつもの1体を外す':'いつもの1体にする'}</button></div>`:'';
-  if(!lowOK(p))return anOK(p)?'<div class="muted" style="margin:8px 0">★2・★3はケースの候補にしない設定です（ケース画面で切りかえ）。</div>':`<div class="muted" style="margin:8px 0">いつもの1体（${esc(BYID[S.anchor].name)}）と同じギミック・わざタイプなので、ケースに入れない設定です（持っていく用で切りかえ）。</div>`;
+  if(!lowOK(p))return anOK(p)?'<div class="muted" style="margin:8px 0">グレードのわからないピックは、ケースの候補にしません。</div>':`<div class="muted" style="margin:8px 0">いつもの1体（${esc(BYID[S.anchor].name)}）と同じギミック・わざタイプなので、ケースに入れない設定です（持っていく用で切りかえ）。</div>`;
   const E=caseEngine();const r=evalAdd(E,p);const pc=r.gain/E.base*100;
   if(pc<0.05)return `<div class="note" style="margin:8px 0">ケースに入れても強くなりません（いまのケースのほうが強い）。</div>`;
   return `<div class="good" style="margin:8px 0">★ ケースに入れると、ケース全体が <b>+${pc.toFixed(1)}%</b> 強くなります${r.out?`（<b>${esc(r.out.name)}</b> ${esc(r.out.id)} と入れかえ）`:'（空きに入れる）'}。${owned(p)?` <button class="btn s p" onclick="caseSwap('${p.id}','${r.out?r.out.id:''}')">入れかえる</button>`:''}</div>`;
@@ -740,7 +744,7 @@ function pSet(){
    <div class="muted" style="margin-top:6px">控えには、持っているピックの数・ほしい・ケース・自分で足したピック・相手の重み・いまの弾・ケースの変わりめの記録が入ります。読み込むと、今の中身は控えの中身に置き換わります。</div></div>
   <div class="card"><h3 style="margin-top:0">データにないピックを足す</h3><div class="muted" style="margin-bottom:8px">新しい弾が出て、この図鑑にまだないピックを入れるときに使います。</div>
    <div class="row"><input id="c_id" placeholder="番号（例 3-4-001）" style="width:130px"><input id="c_name" placeholder="名前" style="width:130px"><input id="c_pe" type="number" placeholder="ポケエネ" style="width:90px">
-   <select id="c_g"><option value="★5">★5</option><option value="★4">★4</option><option value="★3">★3</option><option value="★2">★2</option></select>
+   <select id="c_g"><option value="★5">★5</option><option value="★4">★4</option></select>
    <select id="c_spl">${[1,2,3,4,5].map(n=>`<option value="${n}">すばやさ${n}</option>`).join('')}</select>
    <select id="c_t1">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select><select id="c_t2"><option value="">（タイプ2なし）</option>${TYPES.map(t=>`<option>${t}</option>`).join('')}</select>
    <select id="c_wt">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select><select id="c_k"><option>物理</option><option>特殊</option></select>

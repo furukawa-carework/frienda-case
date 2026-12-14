@@ -16,6 +16,7 @@ header{background:linear-gradient(90deg,#ff7a45,#ffb03a);color:#fff;padding:12px
 nav{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 nav button{border:0;background:#ffffff33;color:#fff;font-weight:700;padding:8px 14px;border-radius:999px;cursor:pointer;font-size:14px;font-family:inherit}
 nav button.on{background:#fff;color:var(--acc)}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.steps .st{flex:1 1 180px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;font-size:13px;line-height:1.55}.steps .st.on{border:2px solid var(--acc)}.steps .st.next{background:#fff8d6}.steps .n{font-weight:800;font-size:14.5px}.steps .nx{color:var(--acc);font-size:12.5px}
 main{max-width:1240px;margin:0 auto;padding:18px}
 h2{font-size:22px;margin:4px 0 12px}
 h3{font-size:16px;margin:16px 0 8px}
@@ -243,11 +244,32 @@ function qIn(e,fn){if(e.type==='compositionstart'){QC=true;clearTimeout(QT);retu
 function refocus(id){const q=document.getElementById(id);if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
 
 // ---------- 画面
-const PAGES=[['case','ケース'],['carry','持っていく用'],['cmp','くらべる'],['zukan','ピック図鑑'],['set','設定']];
+const PAGES=[['zukan','① ピック登録'],['case','② ケースづくり'],['carry','③ 持っていく用'],['cmp','くらべる'],['set','設定']];
 const M=()=>document.getElementById('main');
 function nav(){document.getElementById('nav').innerHTML=PAGES.map(([k,n])=>`<button class="${S.page===k?'on':''}" onclick="go('${k}')">${n}</button>`).join('')}
 function go(k){S.page=k;save();render();scrollTo(0,0)}
-function render(){if(!PAGES.some(x=>x[0]===S.page))S.page='case';nav();({case:pCase,carry:pCarry,cmp:pCmp,zukan:pZukan,set:pSet}[S.page])()}
+function render(){if(!PAGES.some(x=>x[0]===S.page))S.page='case';nav();({case:pCase,carry:pCarry,cmp:pCmp,zukan:pZukan,set:pSet}[S.page])();stepsBar()}
+// 持っているピックの中身の目印（ケースを探したあとに増えた・減ったかを見る）
+function ownKey(){const l=Object.keys(S.own).filter(id=>BYID[id]&&!isLow(BYID[id])).sort().join();let h=0;for(let i=0;i<l.length;i++)h=(h*31+l.charCodeAt(i))|0;return l.length+':'+h}
+// やること：①ピック登録（いつでも・チェックなし）→②ケースづくり（いつもの1体→ケースを探す）→③持っていく用
+function stepState(){
+  const nOwn=ownedList().length,N=+S.caseN||22,ps=S.caseIds.map(i=>BYID[i]).filter(Boolean),AN=BYID[S.anchor];
+  const cf=ps.filter(p=>!lowOK(p)).length,over=ps.length>N,chg=ps.length&&S.caseFrom!=='all'&&S.caseOwnKey&&S.caseOwnKey!==ownKey();
+  let cs='';
+  if(!AN)cs='いつもの1体をきめる';else if(!ps.length||ps.length<Math.min(N,casePool().length))cs='ケースを探す';else if(cf||over)cs='探し直しが必要';else if(chg)cs='持っているピックが変わったので、探し直すと強くなるかも';
+  const next=!nOwn?1:cs?2:3;
+  return {nOwn,N,ps,AN,cs,next};
+}
+function stepsBar(){
+  const m=M();if(!m||!m.insertAdjacentHTML)return;const t=stepState();
+  const box=(k,no,title,body,done)=>`<div class="st ${S.page===k?'on':''} ${t.next===no?'next':''}" onclick="go('${k}')"><div class="n">${no===1?'①':no===2?'②':'③'} ${title}${t.next===no?' <span class="nx">← つぎはここ</span>':''}</div><div class="muted">${body}</div>${done?'<div class="ok" style="font-weight:700">✓ できています</div>':''}</div>`;
+  const h=`<div class="steps noprint">
+   ${box('zukan',1,'ピック登録',t.nOwn?`持っている：${t.nOwn}種類（手に入れたら、そのつど登録）`:'まず、持っているピックを登録します',false)}
+   ${box('case',2,'ケースづくり',`いつもの1体：${t.AN?esc(t.AN.name):'<span class="warn">まだ</span>'}<br>ケース：${t.ps.length}/${t.N}枚${t.cs?`<br><span class="warn">${t.cs}</span>`:''}`,!!t.AN&&t.ps.length>0&&!t.cs)}
+   ${box('carry',3,'持っていく用',t.ps.length?'プレイの前に見る。相手を見て残り2体をえらぶ':'ケースができたら見られます',false)}
+  </div>`;
+  m.insertAdjacentHTML('afterbegin',h);
+}
 
 // ---------- ピック図鑑
 function pZukan(){
@@ -357,7 +379,7 @@ function casePool(){return ((S.caseFrom==='all'||!ownedList().length)?PICKS:owne
 function findBestCase(){
   if(caseBusy)return;caseBusy=true;render();
   setTimeout(()=>{try{
-    const prev=S.caseIds.slice();
+    const prev=S.caseIds.slice();S.caseOwnKey=ownKey();
     const N=Math.max(3,Math.min(60,+S.caseN||22));
     let pool=casePool();const opps=caseOpps();const W=opps.map(oppW);
     let {SC,SG}=mats(pool,opps);
